@@ -385,7 +385,7 @@ The following global options are defined. Note that all are typically formatted 
    * - ``simplify_expression``
      - :python:`"sympy.simplify(expr)"`
      - string
-     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"``.
+     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"``. The effect of different choices on the cost of the generated expressions can be compared with the script ``extras/cse_score_plot.py`` (see :ref:`CSE benchmark scripts`).
    * - ``forbidden_names``
      - :python:`["oo", "zoo", "nan", "NaN", "__h"]`
      - list of strings
@@ -653,32 +653,100 @@ The mathematical result is unchanged, but the repeated exponential only has to b
 
 Analytical propagator matrices can contain many repeated symbolic terms, while numerical update expressions are evaluated repeatedly during numerical integration by `PyGSL <http://pygsl.sourceforge.net/>`. For the generated solver code, avoiding these repeated evaluations lowers computational costs and minimises memory overhead during the repetitive loop iterations.
 
-Not every common subexpression is beneficial to replace by a temporary variable. For example, replacing a very small expression such as `x + y` may introduce a additional overhead, ultimately affecting performance of the solver. ODE-toolbox therefore uses a heuristic cost model that determines whether transforming a repeated expression into a temporary variable is profitable for the solver.
+Not every common subexpression is beneficial to replace by a temporary variable. For example, replacing a very small expression such as ``x + y`` may introduce additional overhead, ultimately affecting performance of the solver. ODE-toolbox therefore uses a heuristic cost model to decide which repeated expressions are worth turning into a temporary variable.
 
-Operations are assigned approximate relative costs:
 
-.. code-block:: text
+Cost model
+~~~~~~~~~~
 
-   addition       1
-   multiplication 1
-   power          4
-   exp            8
-   log            8
-   sin            8
-   cos            8
-   (etc.)
+The cost :math:`C(e)` of an expression :math:`e` is the sum of the weights of the operations needed to evaluate it, in units relative to the cost of one addition operation. The weights (``OP_WEIGHTS`` in ``odetoolbox/expression_optimisation.py``) are:
 
-These values are heuristic weights and should not be interpreted as exact CPU-cycle costs. Here, we express that operations such as exponentials and trigonometric functions are generally more expensive than additions or multiplications.
+.. list-table::
+   :header-rows: 1
+   :widths: 30 15 30 15
 
-The estimated benefit of a CSE replacement depends on both the cost of the expression and how often it is repeated. A repeated expensive expression is therefore more likely to benefit from a temporary than a cheap expression that occurs only a few times.
+   * - Operation
+     - Weight
+     - Operation
+     - Weight
+   * - addition, subtraction
+     - 1
+     - ``tan``
+     - 40
+   * - multiplication
+     - 2
+     - ``atan``
+     - 43
+   * - division
+     - 7
+     - ``erf``
+     - 45
+   * - ``sqrt``
+     - 9.4
+     - ``pow`` (general exponent)
+     - 48
+   * - ``exp``
+     - 18
+     - ``sinh``
+     - 67
+   * - ``log``
+     - 22
+     - ``tanh``
+     - 69
+   * - ``sin``, ``cos``
+     - 27
+     -
+     -
+   * - ``cosh``
+     - 29
+     -
+     -
 
-Creating a temporary variable also introduces a small overhead. ODE-toolbox uses a `TEMPORARY_OVERHEAD` of `1` and keeps a candidate temporary only when its `MIN_TEMPORARY_NET_BENEFIT` is at least `3`. Expressions that do not meet this threshold are left unchanged.
+The weights are the measured latencies (the time until the result is available, when each operation depends on the result of the previous one) of scalar double-precision operations in compiled C++, relative to an addition. They were obtained with the benchmark script ``extras/op_cost_benchmark.py`` (see :ref:`below <CSE benchmark scripts>`) on an Intel Core i7-1280P with glibc 2.37 and g++ 12.3 (``-O2``). The ratios for the arithmetic operations generally agree with the instruction latencies for this microarchitecture listed in A. Fog, `Instruction tables: Lists of instruction latencies, throughputs and micro-operation breakdowns for Intel, AMD and VIA CPUs <https://www.agner.org/optimize/>`_ (addition 2, multiplication 4, division 13–15, square root 15–19 clock cycles). On other microarchitectures, additions tend to be slower relative to the other operations (3–4 clock cycles), so all weights would be smaller by up to a factor of two; their ordering is the same. Functions that are not listed (such as ``Abs``, ``Min`` or ``Max``) are given a weight of 1.
+
+The weights are a heuristic, rather than a prediction of exact CPU cycles: instruction-level parallelism (overlapping execution of independent operations) and optimisations made by the compiler are not modelled. As the decisions below compare costs against fixed thresholds, mostly the order of magnitude of the weights matters. For instance, for the test models analysed by ``extras/cse_score_plot.py`` (see :ref:`below <CSE benchmark scripts>`), replacing an earlier set of ad-hoc weights (multiplication 1, power 4, exponential and other functions 8) by the measured weights changed the kept temporaries in only one of 25 analysed outputs.
+
+The cost of an expression is computed recursively over its SymPy expression tree, taking into account how the expression will be evaluated in generated code:
+
+- A sum of :math:`n` terms costs :math:`n - 1` additions (subtractions cost the same as additions).
+- In a product, all factors with a negative numerical exponent are collected into a single denominator, so that :math:`ab/(cd)` costs two multiplications and one division, rather than three multiplications and two divisions. A coefficient of :math:`-1` is free, as it is absorbed into a subtraction (SymPy represents :math:`a - b` as :math:`a + (-1)\cdot b`) or a sign flip. A rational coefficient :math:`p/q` is costed the way it is printed: :math:`V_m/10` as a division, because the compiler cannot replace it by a multiplication with :math:`0.1`, which is not exactly representable as a floating-point number.
+- Integer powers are costed as the multiplications they expand into by repeated squaring (:math:`x^2` costs one multiplication, :math:`x^3` and :math:`x^4` two), half-integer powers as a square root and multiplications (:math:`x^{3/2} = x\sqrt{x}`), and negative powers additionally as one division (:math:`x^{-2} = 1/(x\cdot x)`). This assumes that the code generator or compiler expands such powers; the cost is therefore capped at that of a call to the general ``pow`` function, which is used for all other (non-integer, non-half-integer, or symbolic) exponents.
+
+For example, :math:`\exp(-h/\tau)` costs one division and one exponential, :math:`C = 7 + 18 = 25`.
+
+
+Accepting temporary variables
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+CSE is applied separately to the propagators and the update expressions of each solver, and separately to each conditional solver branch (see :ref:`Output`). Within each of these, SymPy's :python:`cse()` first proposes candidate temporaries. Each candidate expression :math:`e`, used :math:`n` times, is then assessed separately. Evaluating it once instead of :math:`n` times saves :math:`C(e)\,(n - 1)`, while introducing the temporary variable costs ``TEMPORARY_OVERHEAD`` :math:`= 1`. The temporary is kept only if the net benefit
 
 .. math::
 
-   C_{mathrm{after}} < C_{mathrm{before}}.
+   C(e)\,(n - 1) - 1 \geq \mathtt{MIN\_TEMPORARY\_NET\_BENEFIT}
 
-CSE is applied while solver expressions are represented as SymPy objects. The resulting temporary definitions are serialized alongside the solver expressions.
+where ``MIN_TEMPORARY_NET_BENEFIT`` is the minimum net benefit required for a temporary to be accepted (with a default value of 3; higher means fewer temporaries are generated). Rejected candidates are substituted back (inlined) into the expressions that refer to them. For example, :math:`\exp(-h/\tau)` occurring three times has a net benefit of :math:`25 \cdot 2 - 1 = 49` and is kept, whereas a product :math:`xy` occurring twice has a net benefit of :math:`2 \cdot 1 - 1 = 1` and is inlined.
+
+Finally, the result of CSE for the group as a whole is only accepted if it reduces the total cost:
+
+.. math::
+
+   C_\text{after} = \sum_\text{temporaries} \big(C(t) + 1\big) + \sum_\text{expressions} C(e_\text{reduced}) \quad < \quad C_\text{before} = \sum_\text{expressions} C(e_\text{original})
+
+Otherwise, the original expressions are returned without temporaries.
+
+
+.. _CSE benchmark scripts:
+
+Benchmark scripts
+~~~~~~~~~~~~~~~~~
+
+Two self-contained scripts in the ``extras`` directory of the repository support the choice of weights and of simplification settings.
+
+``extras/op_cost_benchmark.py`` measures the weights in the table above on the machine it is run on. It generates a small C++ program, compiles it (by default with :bash:`g++ -O2 -fno-tree-vectorize -fno-tree-slp-vectorize`; auto-vectorisation is disabled as neuron dynamics are evaluated one scalar value at a time), runs it pinned to a single CPU core, and times each operation in two ways: as a dependent chain, in which each evaluation has to wait for the previous one (latency), and as independent evaluations that the processor can overlap (throughput). The time of an identity operation is subtracted to remove the overhead of the loop itself. Arguments are drawn from ranges typical for neuron models (for instance, ``exp`` of a negative argument, as in :math:`\exp(-h/\tau)`), as the timings of mathematical library functions depend on the argument range. To be robust against changes in clock frequency, an addition is timed together with each operation in every sample, and the median of the per-sample ratios is reported. The output ends with an ``OP_WEIGHTS`` dictionary (latency-based, normalised to an addition) that can be pasted into ``odetoolbox/expression_optimisation.py``. The compiler, flags, CPU core and number of samples can be set on the command line (see :bash:`python3 extras/op_cost_benchmark.py --help`).
+
+``extras/cse_score_plot.py`` compares the total cost :math:`C` of the ODE-toolbox output with and without CSE, and between different settings of the ``simplify_expression`` option (see :ref:`Global options`) and of ``preserve_expressions``. It analyses three models from the ``tests`` directory (an integrate-and-fire neuron with exponential postsynaptic currents, an adaptive-threshold neuron (AMAT), and a Hodgkin-Huxley neuron), both with the default choice of solver and with the analytic solver disabled, so that the right-hand sides for a numeric solver can be compared as well. The cost is computed in the same way as when deciding whether to accept CSE, i.e. including the temporaries and their overhead. The script prints a table of the costs, writes the ODE-toolbox output for each setting as JSON, and plots the costs to ``extras/cse_scores.png`` (and ``.pdf``). It can be used to check the effect of changes to the cost model, or to choose a ``simplify_expression`` setting for a given type of model.
+
+CSE is applied while solver expressions are represented as SymPy objects. The resulting temporary definitions are serialized alongside the solver expressions. In the following analytical solver example, the :python:`propagators` dictionary contains the reduced expressions, while the corresponding temporary definitions are stored under :python:`cse["propagators"]`:
 
 .. code-block:: json
 
@@ -696,9 +764,8 @@ CSE is applied while solver expressions are represented as SymPy objects. The re
        }
    }
 
-In this analytical solver example, the `propagators` dictionary contains the reduced expressions, while the corresponding temporary definitions are stored under `cse["propagators"]`.
 
-Temporaries must be evaluated in dict order. Each may reference earlier ones (for example ``prop_1 = exp(-prop_0)``). Python's json keeps insertion order; a consumer must not sort the keys. Conditional (singularity-guarded) analytic solvers carry a separate "cse" inside each branch under "conditions". Temporaries are branch-local and never shared between branches.  Names are of the form ``__ode_cse_[solver_<k>_][cond_<i>_](prop|update)_<n>``. The ``solver_<k>_`` part appears only when there is more than one solver block. Numbering has gaps, because rejected candidates are inlined.
+Temporaries must be evaluated in dict order. Each may reference earlier ones (for example :python:`prop_1 = exp(-prop_0)`). Python's JSON keeps insertion order; a consumer must not sort the keys. Conditional (singularity-guarded) analytic solvers carry a separate "cse" inside each branch under "conditions". Temporaries are branch-local and never shared between branches.  Names are of the form ``__ode_cse_[solver_<k>_][cond_<i>_](prop|update)_<n>``. The ``solver_<k>_`` part appears only when there is more than one solver block. Numbering may have gaps, because rejected candidates are inlined.
 
 
 Examples

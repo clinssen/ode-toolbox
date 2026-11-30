@@ -27,21 +27,38 @@ This module contains runtime common subexpression elimination (CSE) functionalit
 import logging
 import sympy
 
-OP_WEIGHTS = {  # define individual weights of expressions
-    sympy.Add: 1.0,
-    sympy.Mul: 1.0,
-    sympy.Pow: 4.0,
-    sympy.exp: 8.0,
-    sympy.log: 8.0,
-    sympy.tan: 8.0,
-    sympy.sin: 8.0,
-    sympy.cos: 8.0,
-    sympy.tanh: 8.0,
-    sympy.sinh: 8.0,
-    sympy.cosh: 8.0,
-    sympy.atan: 8.0,
-    sympy.erf: 8.0,
+# Relative cost of scalar double-precision operations, in units of one addition.
+#
+# Measured with ``extras/op_cost_benchmark.py`` (latency of a dependent chain, i.e. the time until the result is
+# available; median of 21 samples, reproducible to within ~2% between runs) on an Intel Core i7-1280P (Golden Cove
+# performance core), glibc 2.37, g++ 12.3 with -O2, and rounded to two significant digits. The arithmetic ratios agree
+# with the instruction latencies listed for this microarchitecture in A. Fog, "Instruction tables: Lists of instruction
+# latencies, throughputs and micro-operation breakdowns for Intel, AMD and VIA CPUs", https://www.agner.org/optimize/
+# (addsd 2, mulsd 4, divsd 13-15, sqrtsd 15-19 clock cycles). On other microarchitectures, additions tend to be slower
+# relative to the other operations (3-4 cycles), so all weights would be smaller by up to a factor of two; the ordering
+# is the same.
+#
+# "pow" refers to a call of the general libm ``pow()`` function (non-integer, non-half-integer exponent); integer and
+# half-integer powers are typically implemented as multiplications, divisions and square roots (see ``_power_cost()``).
+OP_WEIGHTS = {
+    "add": 1.0,
+    "mul": 2.0,
+    "div": 7.0,
+    "sqrt": 9.4,
+    "pow": 48.0,
+    "exp": 18.0,
+    "log": 22.0,
+    "sin": 27.0,
+    "cos": 27.0,
+    "tan": 40.0,
+    "sinh": 67.0,
+    "cosh": 29.0,
+    "tanh": 69.0,
+    "atan": 43.0,
+    "erf": 45.0,
 }
+
+DEFAULT_OP_WEIGHT = 1.0  # weight of operations and functions not listed in OP_WEIGHTS
 
 TEMPORARY_OVERHEAD = 1.0  # cost of creating of a tmp variable
 # cost of optimal expr must be greater than to be accepted
@@ -93,38 +110,119 @@ def common_subexpression_elimination(
     return replacements, reduced_expressions
 
 
+def _integer_power_multiplications(n):
+    """
+    Number of multiplications needed to compute ``x**n`` for an integer ``n >= 0`` by binary exponentiation (repeated squaring), e.g. 2 for ``x**3`` and ``x**4``.
+    """
+    if n <= 1:
+        return 0
+
+    return n.bit_length() - 1 + bin(n).count("1") - 1
+
+
+def _power_cost(exponent):
+    """
+    Estimated cost of computing ``base**exponent``, excluding the cost of computing the base.
+
+    Integer powers are costed as multiplications (``x**3 = x * x * x``), half-integer powers as a square root and
+    multiplications (``x**(3/2) = x * sqrt(x)``), and negative powers additionally as one division
+    (``x**-2 = 1 / (x * x)``). This assumes that the code generator or compiler expands such powers, so the estimate is
+    capped at the cost of a call to the general ``pow()`` function, which is used for all other exponents.
+    """
+
+    pow_call_cost = OP_WEIGHTS["pow"]
+
+    if exponent.is_Number and exponent.is_finite:
+        if exponent.is_negative:
+            return min(OP_WEIGHTS["div"] + _power_cost(-exponent), pow_call_cost)
+
+        # compare as Python floats, as sympy.Float(2.) != sympy.Integer(2)
+        if float(exponent).is_integer():
+            return min(_integer_power_multiplications(int(exponent)) * OP_WEIGHTS["mul"], pow_call_cost)
+
+        if float(2 * exponent).is_integer():
+            n_half = int(2 * exponent)    # odd; x**(n_half / 2) = x**(n_half // 2) * sqrt(x)
+            return min(OP_WEIGHTS["sqrt"] + _integer_power_multiplications(n_half // 2) * OP_WEIGHTS["mul"]
+                       + (OP_WEIGHTS["mul"] if n_half > 1 else 0.), pow_call_cost)
+
+        return pow_call_cost
+
+    # symbolic exponent
+    return pow_call_cost + weighted_expression_cost(exponent)
+
+
+def _is_reciprocal_factor(factor):
+    """
+    True if ``factor`` is of the form ``base**exponent`` with a negative number as ``exponent``, i.e. if it appears in the denominator of a product.
+    """
+    return factor.is_Pow and factor.exp.is_Number and factor.exp.is_negative
+
+
+def _mul_cost(expr):
+    """
+    Estimated cost of a product, including the cost of its factors.
+
+    Factors with negative numerical exponents are collected into a single denominator, so that ``a * b / (c * d)``
+    costs two multiplications and one division, rather than three multiplications and two divisions. A coefficient of
+    -1 is free, as it is absorbed into a subtraction (``a - b = a + (-1) * b``) or a sign flip. A rational coefficient
+    ``p/q`` is costed as it is printed, i.e. ``V_m/10`` as a division (the compiler cannot replace it by a
+    multiplication with ``0.1``, which is not exactly representable).
+    """
+
+    coefficient, factors = expr.as_coeff_mul()
+    numerator = [factor for factor in factors if not _is_reciprocal_factor(factor)]
+    denominator = [factor for factor in factors if _is_reciprocal_factor(factor)]
+
+    if coefficient.is_Rational:
+        n_numerator_operands = len(numerator) + (0 if abs(coefficient.p) == 1 else 1)
+        n_denominator_operands = len(denominator) + (0 if coefficient.q == 1 else 1)
+    else:
+        n_numerator_operands = len(numerator) + 1
+        n_denominator_operands = len(denominator)
+
+    cost = max(0, n_numerator_operands - 1) * OP_WEIGHTS["mul"]
+    cost += sum(weighted_expression_cost(factor) for factor in numerator)
+
+    if n_denominator_operands > 0:
+        cost += OP_WEIGHTS["div"] + (n_denominator_operands - 1) * OP_WEIGHTS["mul"]
+        for factor in denominator:
+            cost += _power_cost(-factor.exp) + weighted_expression_cost(factor.base)
+
+    return cost
+
+
 def weighted_expression_cost(expr):
     """
-    estimate expression cost using operation-specific weights, where adding expr has low weight etc. and sin(x) has high weight
-    this is a heuristic machine-aware cost, not a prediciton of exact CPU cycles or instruction counts.
+    Estimate the cost of evaluating an expression, as the sum of the weights of its operations (see ``OP_WEIGHTS``).
+
+    This is a heuristic, machine-aware cost (in units of one addition), not a prediction of exact CPU cycles or
+    instruction counts: it ignores instruction-level parallelism, as well as any optimisations made by the compiler.
     """
 
     if not isinstance(expr, sympy.Basic):
         raise TypeError(
             f"weighted expression costs expect a SymPy expression. Received : {type(expr).__name__}")
 
-    if expr.is_Atom:  # individual numbers/ symbols doesnt require any calculation
+    if expr.is_Atom:  # individual numbers/symbols do not require any calculation
         return 0.0
 
-    # Look up the cost of the current operation (defualt 1.0)
-    # expr.func tells us if it's an Add, Mul, Pow, sin, exp, etc with an
-    # assigned weight
-    weight = OP_WEIGHTS.get(expr.func, 1.0)
+    if expr.is_Add:
+        # n terms take n - 1 additions or subtractions
+        return (len(expr.args) - 1) * OP_WEIGHTS["add"] + sum(weighted_expression_cost(arg) for arg in expr.args)
 
-    if expr.func in (
-            sympy.Add,
-            sympy.Mul):  # Handle chaining for additions/multiplications (e.g., x + y + z has 2 operations)
+    if expr.is_Mul:
+        return _mul_cost(expr)
 
-        # calculates how many binary ops occur when you add/multiply together
-        own_cost = max(0, len(expr.args) - 1) * weight
+    if expr.is_Pow:
+        return _power_cost(expr.exp) + weighted_expression_cost(expr.base)
 
+    # function calls (exp, sin, ...) and any other operations
+    if isinstance(expr, sympy.Function):
+        weight = OP_WEIGHTS.get(expr.func.__name__, DEFAULT_OP_WEIGHT)
     else:
-        own_cost = weight  # if it's a singular operation assign weight
+        weight = DEFAULT_OP_WEIGHT
 
-    # calculate cost and every expression inside them
-    child_cost = sum(weighted_expression_cost(arg) for arg in expr.args)
-
-    return own_cost + child_cost
+    return weight + sum(weighted_expression_cost(arg) for arg in expr.args)
 
 
 def count_symbol_uses(symbol, remaining_replacements, reduced_expressions):
