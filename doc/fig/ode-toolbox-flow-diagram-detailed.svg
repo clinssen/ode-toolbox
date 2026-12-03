@@ -1,12 +1,15 @@
 <?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <svg
-   width="1490"
-   height="540"
-   viewBox="0 0 1490 540"
+   width="1087.5684"
+   height="545.18506"
+   viewBox="0 0 1087.5684 545.18506"
    version="1.1"
    id="svg81"
-   sodipodi:docname="ode-toolbox-workflow.svg"
+   sodipodi:docname="ode-toolbox-flow-diagram-detailed.svg"
    inkscape:version="1.3.2 (1:1.3.2+202311252150+091e20ef0f)"
+   inkscape:export-filename="ode-toolbox-workflow.png"
+   inkscape:export-xdpi="300"
+   inkscape:export-ydpi="300"
    xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
    xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
    xmlns="http://www.w3.org/2000/svg"
@@ -24,15 +27,32 @@
      inkscape:pagecheckerboard="0"
      inkscape:deskcolor="#d1d1d1"
      showgrid="false"
-     inkscape:zoom="1.7374376"
-     inkscape:cx="713.40692"
-     inkscape:cy="248.35425"
-     inkscape:window-width="3840"
-     inkscape:window-height="2353"
+     inkscape:zoom="0.73299627"
+     inkscape:cx="525.92355"
+     inkscape:cy="378.5831"
+     inkscape:window-width="2560"
+     inkscape:window-height="1393"
      inkscape:window-x="0"
      inkscape:window-y="0"
      inkscape:window-maximized="1"
-     inkscape:current-layer="svg81" />
+     inkscape:current-layer="svg81">
+    <inkscape:grid
+       id="grid83"
+       units="mm"
+       originx="-219.20001"
+       originy="-47.6316"
+       spacingx="3.7795276"
+       spacingy="3.7795276"
+       empcolor="#0099e5"
+       empopacity="0.30196078"
+       color="#0099e5"
+       opacity="0.14901961"
+       empspacing="5"
+       dotted="false"
+       gridanglex="30"
+       gridanglez="30"
+       visible="false" />
+  </sodipodi:namedview>
   <title
      id="title1">ODE-toolbox workflow</title>
   <defs
@@ -45,32 +65,188 @@
        markerWidth="10"
        markerHeight="10"
        markerUnits="userSpaceOnUse"
-       orient="auto">
+       orient="auto"
+       preserveAspectRatio="xMidYMid">
       <path
-         d="M0,0.8 L10,5 L0,9.2 Z"
+         d="M 0,0.8 10,5 0,9.2 Z"
          fill="#3e4c59"
          id="path1" />
     </marker>
+    <marker
+       id="ah-6"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto"
+       preserveAspectRatio="xMidYMid">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-7" />
+    </marker>
+    <marker
+       id="ah-6-5"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto"
+       preserveAspectRatio="xMidYMid">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-7-6" />
+    </marker>
+    <marker
+       id="ah-6-1"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-7-2" />
+    </marker>
+    <marker
+       id="ah-9"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-3" />
+    </marker>
+    <marker
+       id="ah-9-6"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-3-2" />
+    </marker>
+    <marker
+       id="ah-8"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="0.001"
+       markerHeight="0.001"
+       markerUnits="userSpaceOnUse"
+       orient="auto"
+       preserveAspectRatio="xMidYMid">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-79" />
+    </marker>
+    <marker
+       id="marker2"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path2" />
+    </marker>
+    <marker
+       id="ah-9-3"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-3-7" />
+    </marker>
+    <marker
+       id="ah-2"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto"
+       preserveAspectRatio="xMidYMid">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-2" />
+    </marker>
+    <marker
+       id="ah-2-7"
+       viewBox="0 0 10 10"
+       refX="9"
+       refY="5"
+       markerWidth="10"
+       markerHeight="10"
+       markerUnits="userSpaceOnUse"
+       orient="auto"
+       preserveAspectRatio="xMidYMid">
+      <path
+         d="M 0,0.8 10,5 0,9.2 Z"
+         fill="#3e4c59"
+         id="path1-2-3" />
+    </marker>
   </defs>
   <rect
-     x="612"
-     y="14"
-     width="460.45001"
-     height="199.82422"
-     rx="14"
+     x="392.79999"
+     y="212.03775"
+     width="461.50806"
+     height="191.91191"
+     rx="7.0964656"
      fill="#f3f8fe"
-     id="rect2" />
+     id="rect2"
+     style="stroke-width:1.01843" />
   <rect
-     x="612"
-     y="286"
+     x="395.44611"
+     y="0"
      width="460.45001"
      height="188.15341"
      rx="14"
      fill="#fef8f1"
      id="rect3" />
+  <path
+     d="M 592.79024,265.13406 649.44685,171.9381"
+     fill="none"
+     stroke="#3e4c59"
+     stroke-width="1.8"
+     stroke-linejoin="round"
+     marker-end="url(#ah)"
+     id="path78"
+     sodipodi:nodetypes="cc" />
   <text
-     x="632"
-     y="38"
+     x="412.79999"
+     y="236.03775"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="12px"
      fill="#1f5596"
@@ -80,8 +256,8 @@
        id="tspan3">ANALYTIC SOLVER</tspan><tspan
        id="tspan4" /></text>
   <text
-     x="632"
-     y="310"
+     x="415.44611"
+     y="24.000008"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="12px"
      fill="#9a4a06"
@@ -91,22 +267,22 @@
        id="tspan5">NUMERIC SOLVER</tspan><tspan
        id="tspan6" /></text>
   <path
-     d="m 24,140 h 144 l 18,18 v 167.85827 c 0,5.33333 -2.66667,8 -8,8 H 24 c -5.333333,0 -8,-2.66667 -8,-8 V 148 c 0,-5.33333 2.666667,-8 8,-8 z"
+     d="m 11.23255,362.58431 h 144 l 18,18 v 126.28347 c 0,5.33333 -2.66667,8 -8,8 h -154 c -5.33333,0 -8,-2.66667 -8,-8 V 370.58431 c 0,-5.33333 2.66667,-8 8,-8 z"
      fill="#ffffff"
      stroke="#3e4c59"
      stroke-width="1.6"
      id="path6"
      sodipodi:nodetypes="sccssssss" />
   <path
-     d="m 168,140 v 13 q 0,5 5,5 h 13"
+     d="m 155.23255,362.58431 v 13 q 0,5 5,5 h 13"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.6"
      stroke-linejoin="round"
      id="path7" />
   <text
-     x="34"
-     y="172"
+     x="21.232555"
+     y="394.58432"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="19px"
      font-weight="700"
@@ -114,28 +290,17 @@
      fill="#1f2933"
      text-anchor="start"
      id="text7">Input</text>
-  <text
-     x="34"
-     y="190"
-     font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="12px"
-     font-weight="600"
-     font-style="normal"
-     fill="#52606d"
-     text-anchor="start"
-     letter-spacing="1"
-     id="text8">JSON</text>
   <line
-     x1="34"
-     y1="204"
-     x2="168"
-     y2="204"
+     x1="21.232555"
+     y1="407.68668"
+     x2="155.23256"
+     y2="407.68668"
      stroke="#cbd2d9"
      stroke-width="1.2"
      id="line8" />
   <text
-     x="34"
-     y="232"
+     x="21.232555"
+     y="435.68668"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
      font-size="14px"
      font-weight="700"
@@ -144,8 +309,8 @@
      text-anchor="start"
      id="text9">dynamics</text>
   <text
-     x="34"
-     y="257.10236"
+     x="21.232555"
+     y="460.789"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
      font-size="14px"
      font-weight="700"
@@ -154,8 +319,8 @@
      text-anchor="start"
      id="text11">parameters</text>
   <text
-     x="34"
-     y="282.20471"
+     x="21.232555"
+     y="485.89136"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
      font-size="14px"
      font-weight="700"
@@ -163,19 +328,9 @@
      fill="#1f2933"
      text-anchor="start"
      id="text13">stimuli</text>
-  <text
-     x="34"
-     y="307.30707"
-     font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="14px"
-     font-weight="700"
-     font-style="normal"
-     fill="#1f2933"
-     text-anchor="start"
-     id="text15">options</text>
   <rect
-     x="220"
-     y="206.78748"
+     x="0.80000001"
+     y="159.15588"
      width="171.6514"
      height="126.73518"
      rx="10"
@@ -184,8 +339,8 @@
      stroke-width="1.6"
      id="rect16" />
   <text
-     x="305"
-     y="240.78748"
+     x="85.800003"
+     y="193.15588"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -194,8 +349,8 @@
      text-anchor="middle"
      id="text17">Canonical</text>
   <text
-     x="305"
-     y="261.78748"
+     x="85.800003"
+     y="214.15588"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -204,8 +359,8 @@
      text-anchor="middle"
      id="text18">ODE system</text>
   <text
-     x="305"
-     y="304.78748"
+     x="85.800003"
+     y="257.15588"
      font-family="'CMU Serif', 'Latin Modern Roman', 'Times New Roman', serif"
      font-size="18.5px"
      fill="#1f2933"
@@ -220,15 +375,15 @@
    font-weight="700"
    id="tspan21">c</tspan></text>
   <path
-     d="M446,196 H562 L584,270 L562,344 H446 L424,270 Z"
+     d="m 226.8,148.3684 h 116 l 22,74 -22,74 h -116 l -22,-74 z"
      fill="#ffffff"
      stroke="#3e4c59"
      stroke-width="1.6"
      stroke-linejoin="round"
      id="path23" />
   <text
-     x="504"
-     y="266.56696"
+     x="284.79999"
+     y="218.93536"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -237,8 +392,8 @@
      text-anchor="middle"
      id="text24">Analytically</text>
   <text
-     x="504"
-     y="287.56696"
+     x="284.79999"
+     y="239.93536"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -247,8 +402,8 @@
      text-anchor="middle"
      id="text25">solvable?</text>
   <rect
-     x="632"
-     y="56"
+     x="412.79999"
+     y="254.03775"
      width="190"
      height="140.00325"
      rx="10"
@@ -257,30 +412,30 @@
      stroke-width="1.6"
      id="rect27" />
   <text
-     x="727.0"
-     y="92"
+     x="507.79999"
+     y="290.03772"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="17"
+     font-size="17px"
      font-weight="600"
      font-style="normal"
      fill="#1f2933"
      text-anchor="middle"
      id="text28">Propagator</text>
   <text
-     x="727.0"
-     y="113"
+     x="507.79999"
+     y="311.03778"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="17"
+     font-size="17px"
      font-weight="600"
      font-style="normal"
      fill="#1f2933"
      text-anchor="middle"
      id="text29">matrix</text>
   <text
-     x="727.0"
-     y="160"
+     x="507.79999"
+     y="358.03778"
      font-family="'CMU Serif', 'Latin Modern Roman', 'Times New Roman', serif"
-     font-size="21"
+     font-size="21px"
      fill="#1f2933"
      text-anchor="middle"
      id="text31"><tspan
@@ -291,8 +446,8 @@
    font-style="italic"
    id="tspan31">h</tspan>)</text>
   <rect
-     x="866"
-     y="56"
+     x="647.47913"
+     y="248.08063"
      width="190"
      height="139.2"
      rx="10"
@@ -301,50 +456,50 @@
      stroke-width="1.6"
      stroke-dasharray="6, 4"
      id="rect33"
-     style="stroke-dasharray:6.4000001,6.4000001;stroke-dashoffset:0" />
+     style="stroke-dasharray:6.4, 6.4;stroke-dashoffset:0" />
   <text
-     x="961.0"
-     y="92"
+     x="742.47906"
+     y="284.0806"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="17"
+     font-size="17px"
      font-weight="600"
      font-style="normal"
      fill="#1f2933"
      text-anchor="middle"
      id="text34">Singularity</text>
   <text
-     x="961.0"
-     y="113"
+     x="742.47906"
+     y="305.08066"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="17"
+     font-size="17px"
      font-weight="600"
      font-style="normal"
      fill="#1f2933"
      text-anchor="middle"
      id="text35">detection</text>
   <text
-     x="961.0"
-     y="160"
+     x="742.47906"
+     y="352.08066"
      font-family="'CMU Serif', 'Latin Modern Roman', 'Times New Roman', serif"
-     font-size="19"
+     font-size="19px"
      fill="#1f2933"
      text-anchor="middle"
      id="text39">e.g. <tspan
    font-style="italic"
    id="tspan35">τ</tspan><tspan
-   font-size="13"
+   font-size="13px"
    dy="4"
    id="tspan36">1</tspan><tspan
    dy="-4"
    id="tspan37"> = </tspan><tspan
    font-style="italic"
    id="tspan38">τ</tspan><tspan
-   font-size="13"
+   font-size="13px"
    dy="4"
    id="tspan39">2</tspan></text>
   <rect
-     x="632"
-     y="328"
+     x="415.44611"
+     y="42"
      width="190"
      height="129.13809"
      rx="10"
@@ -353,30 +508,30 @@
      stroke-width="1.6"
      id="rect41" />
   <text
-     x="727.0"
-     y="364"
+     x="510.44635"
+     y="77.999977"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="17"
+     font-size="17px"
      font-weight="600"
      font-style="normal"
      fill="#1f2933"
      text-anchor="middle"
      id="text42">Update</text>
   <text
-     x="727.0"
-     y="385"
+     x="510.44635"
+     y="98.999977"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="17"
+     font-size="17px"
      font-weight="600"
      font-style="normal"
      fill="#1f2933"
      text-anchor="middle"
      id="text43">expressions</text>
   <text
-     x="727.0"
-     y="432"
+     x="510.44635"
+     y="146"
      font-family="'CMU Serif', 'Latin Modern Roman', 'Times New Roman', serif"
-     font-size="21"
+     font-size="21px"
      fill="#1f2933"
      text-anchor="middle"
      id="text45"><tspan
@@ -387,8 +542,8 @@
    font-weight="700"
    id="tspan45">x</tspan>)</text>
   <rect
-     x="866"
-     y="328"
+     x="649.44684"
+     y="42"
      width="190"
      height="129.9381"
      rx="10"
@@ -397,10 +552,10 @@
      stroke-width="1.6"
      stroke-dasharray="6, 4"
      id="rect47"
-     style="stroke-dasharray:6.4000001,6.4000001;stroke-dashoffset:0" />
+     style="stroke-dasharray:6.4, 6.4;stroke-dashoffset:0" />
   <text
-     x="961"
-     y="388.56696"
+     x="744.44714"
+     y="102.56695"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -409,8 +564,8 @@
      text-anchor="middle"
      id="text48">Stiffness</text>
   <text
-     x="961"
-     y="409.56696"
+     x="744.44714"
+     y="123.56695"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -419,8 +574,8 @@
      text-anchor="middle"
      id="text49">test</text>
   <rect
-     x="1110"
-     y="218.1261"
+     x="908.14032"
+     y="172.10071"
      width="150"
      height="101.66455"
      rx="10"
@@ -429,10 +584,10 @@
      stroke-width="1.6"
      stroke-dasharray="6, 4"
      id="rect53"
-     style="stroke-dasharray:6.4000001,6.4000001;stroke-dashoffset:0" />
+     style="stroke-dasharray:6.4, 6.4;stroke-dashoffset:0" />
   <text
-     x="1185"
-     y="252.1261"
+     x="984.61493"
+     y="206.72321"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -441,8 +596,8 @@
      text-anchor="middle"
      id="text54">Common</text>
   <text
-     x="1185"
-     y="273.1261"
+     x="984.61493"
+     y="227.72321"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -451,8 +606,8 @@
      text-anchor="middle"
      id="text55">subexpression</text>
   <text
-     x="1185"
-     y="294.1261"
+     x="984.61493"
+     y="248.72321"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
      font-size="17px"
      font-weight="600"
@@ -461,91 +616,72 @@
      text-anchor="middle"
      id="text56">elimination</text>
   <path
-     d="M1302,120 H1456 L1474,138 V412 Q1474,420 1466,420 H1302 Q1294,420 1294,412 V128 Q1294,120 1302,120 Z"
+     d="m 914.7684,353.99137 h 154 l 18,18 v 164.3937 c 0,5.33333 -2.6667,8 -8,8 h -164 c -5.3333,0 -8,-2.66667 -8,-8 v -174.3937 c 0,-5.33333 2.6667,-8 8,-8 z"
      fill="#ffffff"
      stroke="#3e4c59"
      stroke-width="1.6"
-     id="path58" />
+     id="path58"
+     sodipodi:nodetypes="sccssssss" />
   <path
-     d="M1456,120 V133 Q1456,138 1461,138 H1474"
+     d="m 1068.7684,353.99137 v 13 q 0,5 5,5 h 13"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.6"
      stroke-linejoin="round"
      id="path59" />
   <text
-     x="1312"
-     y="152"
+     x="924.76825"
+     y="385.99142"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="19"
+     font-size="19px"
      font-weight="700"
      font-style="normal"
      fill="#1f2933"
      text-anchor="start"
      id="text59">Output</text>
-  <text
-     x="1312"
-     y="170"
-     font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="12"
-     font-weight="600"
-     font-style="normal"
-     fill="#52606d"
-     text-anchor="start"
-     id="text60">JSON · list of solvers</text>
   <line
-     x1="1312"
-     y1="184"
-     x2="1456"
-     y2="184"
+     x1="924.76825"
+     y1="417.99146"
+     x2="1068.7683"
+     y2="417.99146"
      stroke="#cbd2d9"
      stroke-width="1.2"
      id="line60" />
   <text
-     x="1312"
-     y="210"
+     x="924.59357"
+     y="409.0267"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
+     font-size="13.5px"
      font-weight="700"
      font-style="normal"
      fill="#1f2933"
      text-anchor="start"
-     id="text61">solver</text>
+     id="text61">List of solvers</text>
   <text
-     x="1312"
-     y="237"
+     x="924.76825"
+     y="444.53473"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
+     font-size="13.5px"
      font-weight="700"
      font-style="normal"
      fill="#1f2933"
      text-anchor="start"
-     id="text62">state_variables</text>
+     id="text62">state variables</text>
   <text
-     x="1312"
-     y="264"
+     x="924.76825"
+     y="471.53473"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
+     font-size="13.5px"
      font-weight="700"
      font-style="normal"
      fill="#1f2933"
      text-anchor="start"
-     id="text63">initial_values</text>
+     id="text63">initial values</text>
   <text
-     x="1312"
-     y="291"
+     x="924.76825"
+     y="497.18823"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
-     font-weight="700"
-     font-style="normal"
-     fill="#1f2933"
-     text-anchor="start"
-     id="text64">parameters</text>
-  <text
-     x="1312"
-     y="318"
-     font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
+     font-size="13.5px"
      font-weight="700"
      font-style="normal"
      fill="#1f5596"
@@ -553,46 +689,17 @@
      id="text65"
      style="fill:#000000;fill-opacity:1">propagators</text>
   <text
-     x="1312"
-     y="345"
+     x="924.76825"
+     y="522.84174"
      font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
-     font-weight="700"
-     font-style="normal"
-     fill="#1f5596"
-     text-anchor="start"
-     id="text66"
-     style="fill:#000000;fill-opacity:1">conditions</text>
-  <text
-     x="1312"
-     y="372"
-     font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
+     font-size="13.5px"
      font-weight="700"
      font-style="normal"
      fill="#1f2933"
      text-anchor="start"
-     id="text67">update_expressions</text>
-  <text
-     x="1312"
-     y="399"
-     font-family="'DejaVu Sans Mono', Menlo, Consolas, monospace"
-     font-size="13.5"
-     font-weight="700"
-     font-style="normal"
-     fill="#1f2933"
-     text-anchor="start"
-     id="text68">cse</text>
+     id="text67">update expressions</text>
   <path
-     d="m 186,270 h 32"
-     fill="none"
-     stroke="#3e4c59"
-     stroke-width="1.8"
-     stroke-linejoin="round"
-     marker-end="url(#ah)"
-     id="path68" />
-  <path
-     d="M390,270 H422"
+     d="m 172.4514,222.52346 h 32"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
@@ -600,64 +707,92 @@
      marker-end="url(#ah)"
      id="path69" />
   <path
-     d="M584,270 H604"
+     d="M 86.44611,361.86903 86.6257,285.89104"
+     fill="none"
+     stroke="#3e4c59"
+     stroke-width="1.8"
+     stroke-linejoin="round"
+     marker-end="url(#ah-2)"
+     id="path69-8"
+     style="marker-end:url(#ah-2)"
+     sodipodi:nodetypes="cc" />
+  <path
+     d="m 984.01,274.91943 0.1796,75.97799"
+     fill="none"
+     stroke="#3e4c59"
+     stroke-width="1.8"
+     stroke-linejoin="round"
+     marker-end="url(#ah-2-7)"
+     id="path69-8-6"
+     style="marker-end:url(#ah-2-7)"
+     sodipodi:nodetypes="cc" />
+  <path
+     d="m 364.8,222.3684 h 20"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
      stroke-linejoin="round"
      id="path70" />
   <path
-     d="M604,270 V156.0 Q604,146.0 614,146.0 H630"
+     d="M 385.55648,242.89767 V 119.44884 c 0,-6.66667 3.33333,-10 10,-10 h 16"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
      stroke-linejoin="round"
      marker-end="url(#ah)"
-     id="path71" />
+     id="path71"
+     sodipodi:nodetypes="cssc" />
   <path
-     d="M604,270 V408.0 Q604,418.0 614,418.0 H630"
+     d="m 385.55648,235.33867 v 81.3071 c 0,6.66667 3.33333,10 10,10 h 16"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
      stroke-linejoin="round"
      marker-end="url(#ah)"
-     id="path72" />
-  <circle
-     cx="604"
-     cy="270"
-     r="3.2"
-     fill="#3e4c59"
-     id="circle72" />
+     id="path72"
+     sodipodi:nodetypes="cssc" />
+  <path
+     d="M 864.0132,242.54491 V 119.09608 c 0,-6.66667 -3.3333,-10 -9.9999,-10 h -16"
+     fill="none"
+     stroke="#3e4c59"
+     stroke-width="1.8"
+     stroke-linejoin="round"
+     marker-end="url(#ah-8)"
+     id="path71-2"
+     sodipodi:nodetypes="cssc"
+     style="stroke-linejoin:round" />
+  <path
+     d="m 864.0132,234.98591 v 81.3071 c 0,6.66667 -3.3333,10 -9.9999,10 h -16"
+     fill="none"
+     stroke="#3e4c59"
+     stroke-width="1.8"
+     stroke-linejoin="round"
+     marker-end="url(#ah-8)"
+     id="path72-0"
+     sodipodi:nodetypes="cssc"
+     style="stroke-linejoin:round" />
   <text
-     x="598"
-     y="186"
+     x="382.06262"
+     y="339.16068"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="12.5"
+     font-size="12.5px"
      font-weight="600"
      font-style="normal"
      fill="#1f5596"
      text-anchor="end"
      id="text72">yes</text>
   <text
-     x="598"
-     y="364"
+     x="375.33264"
+     y="109.38421"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="12.5"
+     font-size="12.5px"
      font-weight="600"
      font-style="normal"
      fill="#9a4a06"
      text-anchor="end"
      id="text73">no</text>
   <path
-     d="m 822,130.88192 h 42"
-     fill="none"
-     stroke="#3e4c59"
-     stroke-width="1.8"
-     stroke-linejoin="round"
-     marker-end="url(#ah)"
-     id="path73" />
-  <path
-     d="m 822,397.21264 h 42"
+     d="m 605.44664,111.21263 h 42.00012"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
@@ -665,43 +800,25 @@
      marker-end="url(#ah)"
      id="path74" />
   <path
-     d="M1056,146.0 H1078 Q1088,146.0 1088,156.0 V270"
+     d="m 603.91024,323.46604 h 42.00012"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
      stroke-linejoin="round"
-     id="path75" />
+     marker-end="url(#ah-9)"
+     id="path74-6"
+     style="marker-end:url(#ah-9)" />
   <path
-     d="M1056,418.0 H1078 Q1088,418.0 1088,408.0 V270"
+     d="m 863.7673,221.31447 h 42.0001"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
      stroke-linejoin="round"
-     id="path76" />
-  <circle
-     cx="1088"
-     cy="270"
-     r="3.2"
-     fill="#3e4c59"
-     id="circle76" />
+     marker-end="url(#ah-9-3)"
+     id="path74-6-5"
+     style="marker-end:url(#ah-9-3)" />
   <path
-     d="M1088,270 H1108"
-     fill="none"
-     stroke="#3e4c59"
-     stroke-width="1.8"
-     stroke-linejoin="round"
-     marker-end="url(#ah)"
-     id="path77" />
-  <path
-     d="M1260,270 H1292"
-     fill="none"
-     stroke="#3e4c59"
-     stroke-width="1.8"
-     stroke-linejoin="round"
-     marker-end="url(#ah)"
-     id="path78" />
-  <path
-     d="M24,470 H58"
+     d="m 54.62298,52.693161 h 34"
      fill="none"
      stroke="#3e4c59"
      stroke-width="1.8"
@@ -709,36 +826,36 @@
      marker-end="url(#ah)"
      id="path80" />
   <text
-     x="68"
-     y="474"
+     x="98.622971"
+     y="56.693161"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="12"
+     font-size="12px"
      font-weight="400"
      font-style="normal"
      fill="#52606d"
      text-anchor="start"
      id="text80">data flow</text>
   <rect
-     x="24"
-     y="488"
+     x="54.622967"
+     y="70.693161"
      width="34"
      height="16"
      rx="4"
      fill="none"
      stroke="#7b8794"
      stroke-width="1.4"
-     stroke-dasharray="5 3"
+     stroke-dasharray="5, 3"
      id="rect80" />
   <text
-     x="68"
-     y="500"
+     x="98.622971"
+     y="82.693153"
      font-family="Inter, 'Helvetica Neue', Arial, sans-serif"
-     font-size="12"
+     font-size="12px"
      font-weight="400"
      font-style="normal"
      fill="#52606d"
      text-anchor="start"
-     id="text81">optional step (can be disabled)</text>
+     id="text81">optional step (can be skipped)</text>
   <metadata
      id="metadata81">
     <rdf:RDF>
