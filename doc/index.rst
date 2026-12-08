@@ -168,7 +168,7 @@ The JSON input dictionary that is passed to ODE-toolbox contains :ref:`dynamics 
 
 All expressions are parsed as SymPy expressions, and subsequently simplified through :python:`sympy.simplify()`. There are several predefined symbols, such as :python:`e` and :python:`E` for Euler's number, trigonometric functions, etc. :python:`t` is assumed to represent time. The list of predefined symbols is defined in `sympy_helpers.py <https://github.com/nest/ode-toolbox/blob/main/odetoolbox/sympy_helpers.py>`_, as the module-level variable :python:`sympy_globals`. Variable names should be chosen such that they do not conflict with the predefined symbols.
 
-For equations that are solved numerically, after simplification (see the ``simplify_expression`` parameter under :ref:`global options <Global options>`), the terms of each right-hand side that share a parameter as a factor are grouped together using :python:`sympy.collect()`. :python:`collect()` is greedy: terms that have been grouped under one symbol are no longer available to the symbols that come after it, so the order in which the symbols are collected determines how far the expression is factored. ODE-toolbox collects the symbols that can group the most terms first, breaking ties by name, so that the output does not depend on the order in which Python iterates over the symbols. For example, if the equation
+For equations that are solved numerically, by default, after simplification, the terms of each right-hand side that share a parameter as a factor are grouped together using :python:`sympy.collect()`. This step is part of the default value of the ``simplify_expression`` parameter (see :ref:`global options <Global options>`), through the function :python:`collect_parameters()`; if you override ``simplify_expression``, wrap your expression in :python:`collect_parameters(...)` to keep this behaviour. :python:`collect()` is greedy: terms that have been grouped under one symbol are no longer available to the symbols that come after it, so the order in which the symbols are collected determines how far the expression is factored. ODE-toolbox collects the symbols that can group the most terms first, breaking ties by name, so that the output does not depend on the order in which Python iterates over the symbols. For example, if the equation
 
 .. code-block:: text
 
@@ -380,9 +380,9 @@ The following global options are defined. Note that all are typically formatted 
      - string
      - String appended n times to output variable names to indicate differential order n.
    * - ``simplify_expression``
-     - :python:`"sympy.simplify(expr)"`
+     - :python:`"collect_parameters(sympy.simplify(expr))"`
      - string
-     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"``.
+     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"``. The function :python:`collect_parameters(e)` groups the terms of ``e`` that share a parameter as a factor (see :ref:`Input`); it only has an effect on the update expressions of equations that are solved numerically, and returns its argument unchanged everywhere else.
    * - ``forbidden_names``
      - :python:`["oo", "zoo", "nan", "NaN", "__h"]`
      - list of strings

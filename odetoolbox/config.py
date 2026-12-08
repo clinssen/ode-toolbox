@@ -31,7 +31,7 @@ class Config:
     """
 
     _default_config = {
-        "simplify_expression": "sympy.simplify(expr)",
+        "simplify_expression": "collect_parameters(sympy.simplify(expr))",
         "expression_simplification_threshold": 2500,
         "input_time_symbol": "t",
         "output_timestep_symbol": "__h",

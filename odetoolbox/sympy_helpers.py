@@ -19,7 +19,7 @@
 # along with NEST.  If not, see <http://www.gnu.org/licenses/>.
 #
 
-from typing import Dict, Mapping, Optional, Union
+from typing import Dict, List, Mapping, Optional, Union
 
 import logging
 import sympy
@@ -190,10 +190,48 @@ def _is_sympy_type(var):
     raise Exception("Unsupported sympy version used")
 
 
-def _custom_simplify_expr(expr: Union[str, sympy.matrices.MatrixBase]):
-    """Custom expression simplification, using the ``simplify_expression`` global configuration option. Afterwards, integer-valued floats (1.0, 2.0, ...) are always converted to sympy Integers (see :py:func:`_sympy_floats_to_ints`)."""
+def _count_collectable_terms(expr: sympy.Expr, sym: sympy.Symbol) -> int:
+    r"""
+    Count the additive terms in ``expr`` that ``sympy.collect(expr, sym)`` can group, i.e. those that have ``sym`` (or a power of it, such as ``1/sym``) as a multiplicative factor.
+
+    Like ``sympy.collect``, this looks at every sum that can be reached through sums, products and powers (for instance, the numerator of ``(a*sym + b*sym)/c``), but not inside function arguments: the ``sym`` in ``a*exp(sym) + b*exp(sym)`` is not counted.
+    """
+    if expr.is_Add:
+        n_terms = sum(any(factor.as_base_exp()[0] == sym for factor in sympy.Mul.make_args(term)) for term in expr.args)
+        return n_terms + sum(_count_collectable_terms(term, sym) for term in expr.args)
+
+    if expr.is_Mul:
+        return sum(_count_collectable_terms(factor, sym) for factor in expr.args)
+
+    if expr.is_Pow:
+        return _count_collectable_terms(expr.base, sym)
+
+    return 0
+
+
+def _collect_parameters(expr: sympy.Expr, state_variables: Optional[List[Union[str, sympy.Symbol]]] = None) -> sympy.Expr:
+    r"""
+    Group the terms of ``expr`` that share a parameter (any free symbol that is not in ``state_variables``) as a factor, using ``sympy.collect``.
+
+    ``sympy.collect`` is greedy: terms grouped under one symbol are no longer available to the symbols after it. Collect the symbols that can group the most terms first (ties broken by name, so the result does not depend on set iteration order).
+
+    If ``state_variables`` is None, the expression is returned unchanged.
+    """
+    if state_variables is None or not isinstance(expr, sympy.Basic):
+        return expr
+
+    collect_syms = [sym for sym in expr.free_symbols if not (sym in state_variables or str(sym) in state_variables)]
+    collect_syms = sorted(collect_syms, key=lambda sym: (-_count_collectable_terms(expr, sym), str(sym)))
+
+    return sympy.collect(expr, collect_syms)
+
+
+def _custom_simplify_expr(expr: Union[str, sympy.matrices.MatrixBase], state_variables: Optional[List[Union[str, sympy.Symbol]]] = None):
+    r"""Custom expression simplification, using the ``simplify_expression`` global configuration option. Afterwards, integer-valued floats (1.0, 2.0, ...) are always converted to sympy Integers (see :py:func:`_sympy_floats_to_ints`).
+
+    Besides ``expr``, the ``simplify_expression`` string can call ``collect_parameters(e)``, which groups the terms of ``e`` that share a parameter as a factor (see :py:func:`_collect_parameters`). Parameters are all free symbols that are not in ``state_variables``; if ``state_variables`` is None, ``collect_parameters()`` returns its argument unchanged."""
     if isinstance(expr, sympy.matrices.MatrixBase):
-        return expr.applyfunc(_custom_simplify_expr)
+        return expr.applyfunc(lambda e: _custom_simplify_expr(e, state_variables=state_variables))
 
     try:
         # skip simplification for long expressions
@@ -201,7 +239,8 @@ def _custom_simplify_expr(expr: Union[str, sympy.matrices.MatrixBase]):
             logging.getLogger(__name__).warning("Length of expression \"" + str(expr) + "\" exceeds sympy simplification threshold")
 
         _simplify_expr = compile(Config().simplify_expression, filename="<string>", mode="eval")
-        expr_simplified = eval(_simplify_expr)
+        expr_simplified = eval(_simplify_expr, globals(), {"expr": expr,
+                                                           "collect_parameters": lambda e: _collect_parameters(e, state_variables=state_variables)})
 
         if isinstance(expr_simplified, sympy.Basic):
             expr_simplified = _sympy_floats_to_ints(expr_simplified)
