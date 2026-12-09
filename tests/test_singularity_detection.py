@@ -173,7 +173,6 @@ class TestSingularityInBothPropagatorAndInhomogeneous:
                                 "initial_values": {"I": "0"}},
                                {"expression": "z' = (((1 - z) * late_ltp_check) - (z + 0.5) * late_ltd_check) / tau_z",
                                 "initial_value": "1"}],    # ODE with inhomogeneous term
-                  "options": {"output_timestep_symbol": "__h"},
                   "parameters": {"tau_1": str(tau_1),
                                  "tau_2": str(tau_2),
                                  "w": str(w),
@@ -316,8 +315,7 @@ class TestSingularityInDownstreamInhomogeneousTerm:
         indict = {"dynamics": [{"expression": y_expr,
                                 "initial_value": str(y0)},
                                {"expression": "x' = -g * x + y",
-                                "initial_value": str(x0)}],
-                  "options": {"output_timestep_symbol": "__h"}}
+                                "initial_value": str(x0)}]}
 
         solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True)
         assert len(solver_dict) == 1
@@ -425,8 +423,7 @@ class TestSingularityCases:
     def test_singularity_cases(self, case: str):
         dynamics, expected_equalities, parameter_points = self.CASES[case]
 
-        indict = {"dynamics": [{"expression": sym + "' = " + rhs, "initial_value": str(iv)} for sym, rhs, iv in dynamics],
-                  "options": {"output_timestep_symbol": "__h"}}
+        indict = {"dynamics": [{"expression": sym + "' = " + rhs, "initial_value": str(iv)} for sym, rhs, iv in dynamics]}
         solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True)
         assert len(solver_dict) == 1
         solver_dict = solver_dict[0]
@@ -448,8 +445,7 @@ class TestSingularityCases:
     @pytest.mark.parametrize("zeta", [.5, 2.])
     def test_damped_oscillator_generic(self, zeta: float):
         dynamics, _, _ = self.CASES["damped_oscillator"]
-        indict = {"dynamics": [{"expression": sym + "' = " + rhs, "initial_value": str(iv)} for sym, rhs, iv in dynamics],
-                  "options": {"output_timestep_symbol": "__h"}}
+        indict = {"dynamics": [{"expression": sym + "' = " + rhs, "initial_value": str(iv)} for sym, rhs, iv in dynamics]}
         solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True)[0]
         self._integrate_and_compare(solver_dict, dynamics, dict(omega=1., zeta=zeta))
 
@@ -576,8 +572,6 @@ class TestPropagatorSolverHomogeneous:
     def test_propagator_solver_homogeneous(self):
         indict = {"dynamics": [{"expression": "V_m' = (1.0E+03 * ((V_m * 1.0E+03) / ((tau_m * 1.0E+15) * (1 + exp(alpha_exp * (V_m_init * 1.0E+03))))))",
                                 "initial_values": {"V_m": "(1.0E+03 * (-70.0 * 1.0E-03))"}}],
-                  "options": {"output_timestep_symbol": "__h",
-                              "simplify_expression": "sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"},
                   "parameters": {"V_m_init": "(1.0E+03 * (-65.0 * 1.0E-03))",
                                  "alpha_exp": "2 / ((3.0 * 1.0E+06))",
                                  "tau_m": "(1.0E+15 * (2.0 * 1.0E-03))"}}
@@ -588,7 +582,7 @@ class TestPropagatorSolverHomogeneous:
         log_handler = logging.StreamHandler(log_stream)
         logger.addHandler(log_handler)
 
-        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, log_level="DEBUG")
+        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, log_level="DEBUG", simplify_expression="sympy.logcombine(sympy.powsimp(sympy.expand(expr)))")
 
         log_contents = log_stream.getvalue()
 

@@ -31,9 +31,5 @@
             "ss'" : "0"
         }
     }
-  ],
-  "options":
-  {
-    "output_timestep_symbol": "__h"
-  }
+  ]
 }

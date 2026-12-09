@@ -50,11 +50,8 @@ def test_expression_simplification():
         print("Running test with preserve_expressions = " + str(preserve_expressions) + ", simplify_expression = " + str(simplify_expression))
 
         indict = load_test_json("eiaf_cond_alpha.json")
-        if "options" not in indict.keys():
-            indict["options"] = {}
-        indict["options"]["simplify_expression"] = simplify_expression
 
-        _, _, _, _, t_log, _, y_log, _, analysis_json = _run_simulation(indict, alias_spikes=False, integrator=odeiv.step_rk4, preserve_expressions=preserve_expressions)
+        _, _, _, _, t_log, _, y_log, _, analysis_json = _run_simulation(indict, alias_spikes=False, integrator=odeiv.step_rk4, preserve_expressions=preserve_expressions, simplify_expression=simplify_expression)
         ts[(preserve_expressions, simplify_expression)] = y_log
         print("\t-> expr = " + analysis_json[0]["update_expressions"]["V_m"])
 

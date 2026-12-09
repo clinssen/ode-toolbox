@@ -114,19 +114,19 @@ ODE-toolbox can be used in two ways:
 
 The JSON file and Python dictionary are completely equivalent in content and form, described in the :ref:`Input` section below.
 
-Several boolean flags can additionally be passed. When ODE-toolbox is used via its API, these exist as function parameters, for example:
+Several parameters can additionally be passed. They control how ODE-toolbox processes the input and what the generated output looks like, rather than describing the model itself (for the latter, see :ref:`Global options`). When ODE-toolbox is used via its API, these exist as function parameters, for example:
 
 .. code:: python
 
-   odetoolbox.analysis(indict, disable_stiffness_check=True)
+   odetoolbox.analysis(indict, disable_stiffness_check=True, output_timestep_symbol="dt")
 
-If the command line is used, they can be passed as arguments:
+If the command line is used, they can be passed as arguments, with dashes instead of underscores in their names:
 
 .. code:: bash
 
-   ./ode-analyzer.py tests/lorenz_attractor.json --disable-stiffness-check
+   ./ode_analyzer.py tests/lorenz_attractor.json --disable-stiffness-check --output-timestep-symbol dt
 
-The following flags exist:
+The following parameters exist:
 
 .. list-table::
    :header-rows: 1
@@ -135,9 +135,6 @@ The following flags exist:
    * - Name
      - Default
      - Description
-   * - ``disable_analytic_solver``
-     - :python:`False`
-     - Set to True to return numerical solver recommendations, and no propagators, even for ODEs that are analytically tractable.
    * - ``disable_stiffness_check``
      - :python:`False`
      - Set to True to disable stiffness check.
@@ -159,6 +156,27 @@ The following flags exist:
    * - ``log_level``
      - :python:`logging.WARN`
      - Sets the logging threshold. Logging messages which are less severe than ``log_level`` will be ignored. Log levels can be provided as an integer or string, for example "INFO" (more messages) or "WARN" (fewer messages). For a list of valid logging levels, see https://docs.python.org/3/library/logging.html#logging-levels
+   * - ``simplify_expression``
+     - :python:`"collect_parameters(sympy.simplify(expr))"`
+     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"``. The function :python:`collect_parameters(e)` groups the terms of ``e`` that share a parameter as a factor (see :ref:`Input`); it only has an effect on the update expressions of equations that are solved numerically, and returns its argument unchanged everywhere else. See :ref:`Expression simplification` for details.
+   * - ``expression_simplification_threshold``
+     - 2500
+     - ``simplify_expression`` is not applied to expressions whose string representation is longer than this number of characters. See :ref:`Expression simplification`.
+   * - ``output_timestep_symbol``
+     - ``"__h"``
+     - Generated propagators are a function of the simulation timestep. This parameter gives the name of the variable that contains the numerical value of the timestep during simulation.
+   * - ``differential_order_symbol``
+     - :python:`"__d"`
+     - String appended n times to output variable names to indicate differential order n.
+   * - ``propagators_prefix``
+     - ``"__P"``
+     - Generated propagator terms are given names of the form ``"<propagators_prefix>__<var_name_1>__<var_name_2>"``, and inhomogeneous update terms are given names of the form ``"<propagators_prefix>__<var_name>__1"``.
+   * - ``forbidden_names``
+     - :python:`["oo", "zoo", "nan", "NaN", "__h"]`
+     - For each forbidden name: emit an error if a variable or parameter by this name occurs in the input.
+   * - ``max_float_to_int_bits``
+     - 23
+     - Integer-valued floating-point numbers (such as ``2.0``) in expressions are converted to integers (``2``), but only if their magnitude is strictly less than :math:`2^N`, where :math:`N` is the value of this option. Beyond the number of mantissa bits of the floating-point type, not every integer is representable as a float, and large integers might not fit in the integer type of the target platform. The default value of 23 is conservative: it is within the number of mantissa bits of a single-precision float (24) as well as within the range of a signed 32-bit integer. If generating code exclusively for platforms with wider types, a larger value can be chosen, for instance 31 or 32 for signed or unsigned 32-bit integers, respectively, or 53 (``sys.float_info.mant_dig`` on most platforms) for double-precision floats.
 
 
 Input
@@ -168,7 +186,7 @@ The JSON input dictionary that is passed to ODE-toolbox contains :ref:`dynamics 
 
 All expressions are parsed as SymPy expressions, and subsequently simplified through :python:`sympy.simplify()`. There are several predefined symbols, such as :python:`e` and :python:`E` for Euler's number, trigonometric functions, etc. :python:`t` is assumed to represent time. The list of predefined symbols is defined in `sympy_helpers.py <https://github.com/nest/ode-toolbox/blob/main/odetoolbox/sympy_helpers.py>`_, as the module-level variable :python:`sympy_globals`. Variable names should be chosen such that they do not conflict with the predefined symbols.
 
-For equations that are solved numerically, by default, after simplification, the terms of each right-hand side that share a parameter as a factor are grouped together using :python:`sympy.collect()`. This step is part of the default value of the ``simplify_expression`` parameter (see :ref:`global options <Global options>`), through the function :python:`collect_parameters()`; if you override ``simplify_expression``, wrap your expression in :python:`collect_parameters(...)` to keep this behaviour. :python:`collect()` is greedy: terms that have been grouped under one symbol are no longer available to the symbols that come after it, so the order in which the symbols are collected determines how far the expression is factored. ODE-toolbox collects the symbols that can group the most terms first, breaking ties by name, so that the output does not depend on the order in which Python iterates over the symbols. For example, if the equation
+For equations that are solved numerically, by default, after simplification, the terms of each right-hand side that share a parameter as a factor are grouped together using :python:`sympy.collect()`. This step is part of the default value of the ``simplify_expression`` parameter (see :ref:`Usage`), through the function :python:`collect_parameters()`; if you override ``simplify_expression``, wrap your expression in :python:`collect_parameters(...)` to keep this behaviour. :python:`collect()` is greedy: terms that have been grouped under one symbol are no longer available to the symbols that come after it, so the order in which the symbols are collected determines how far the expression is factored. ODE-toolbox collects the symbols that can group the most terms first, breaking ties by name, so that the output does not depend on the order in which Python iterates over the symbols. For example, if the equation
 
 .. code-block:: text
 
@@ -331,7 +349,7 @@ Note that the amplitude of a spike response is a result of the magnitude of its 
 Global options
 ~~~~~~~~~~~~~~
 
-Further options for the integrator, decision criteria for solver selection and so on, can be specified in the global :python:`options` dictionary, for example:
+Options that describe the model, and how it is simulated during stiffness testing, can be specified in the global :python:`options` dictionary, for example:
 
 .. code:: python
 
@@ -340,7 +358,7 @@ Further options for the integrator, decision criteria for solver selection and s
         "max_step_size": ".25E-3"
     }
 
-The following global options are defined. Note that all are typically formatted as strings when encoding into JSON.
+The following global options are defined. Note that all are typically formatted as strings when encoding into JSON. Options that control how ODE-toolbox processes the input and what the generated output looks like are passed as parameters instead (see :ref:`Usage`).
 
 
 .. list-table::
@@ -351,18 +369,18 @@ The following global options are defined. Note that all are typically formatted 
      - Default
      - Type
      - Description
+   * - ``input_time_symbol``
+     - ``"t"``
+     - string
+     - Name of the variable that represents time in direct functions of time (see :ref:`Converting direct functions of time`).
    * - ``integration_accuracy_abs``
-     - 1E-9
+     - 1E-6
      - float
      - Absolute error bound for all numerical integrators that are used.
    * - ``integration_accuracy_rel``
-     - 1E-9
+     - 1E-6
      - float
      - Relative error bound for all numerical integrators that are used.
-   * - ``output_timestep_symbol``
-     - ``"__h"``
-     - string
-     - Generated propagators are a function of the simulation timestep. This parameter gives the name of the variable that contains the numerical value of the timestep during simulation.
    * - ``sim_time``
      - 100E-3
      - float
@@ -371,34 +389,10 @@ The following global options are defined. Note that all are typically formatted 
      - 999
      - float
      - Maximum step size during simulation (e.g. for stiffness testing solvers).
-   * - ``propagators_prefix``
-     - ``"__P"``
-     - string
-     - Generated propagator terms are given names of the form ``"<propagators_prefix>__<var_name_1>__<var_name_2>"``, and inhomogeneous update terms are given names of the form ``"<propagators_prefix>__<var_name>__1"``.
-   * - ``differential_order_symbol``
-     - :python:`"__d"`
-     - string
-     - String appended n times to output variable names to indicate differential order n.
-   * - ``simplify_expression``
-     - :python:`"collect_parameters(sympy.simplify(expr))"`
-     - string
-     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"``. The function :python:`collect_parameters(e)` groups the terms of ``e`` that share a parameter as a factor (see :ref:`Input`); it only has an effect on the update expressions of equations that are solved numerically, and returns its argument unchanged everywhere else. See :ref:`Expression simplification` for details.
-   * - ``expression_simplification_threshold``
-     - 2500
+   * - ``random_seed``
+     - 123
      - integer
-     - ``simplify_expression`` is not applied to expressions whose string representation is longer than this number of characters. See :ref:`Expression simplification`.
-   * - ``forbidden_names``
-     - :python:`["oo", "zoo", "nan", "NaN", "__h"]`
-     - list of strings
-     - For each forbidden name: emit an error if a variable or parameter by this name occurs in the input.
-   * - ``use_alternative_expM``
-     - :python:`False`
-     - boolean
-     - If :python:`False`, use the sympy function ``sympy.exp`` to compute the matrix exponential. If :python:`True`, use an alternative function (see :py:func:`odetoolbox.sympy_helpers.expMt` for details). This can be useful as calls to ``sympy.exp`` can sometimes take a very large amount of time.
-   * - ``max_float_to_int_bits``
-     - 23
-     - integer
-     - Integer-valued floating-point numbers (such as ``2.0``) in expressions are converted to integers (``2``), but only if their magnitude is strictly less than :math:`2^N`, where :math:`N` is the value of this option. Beyond the number of mantissa bits of the floating-point type, not every integer is representable as a float, and large integers might not fit in the integer type of the target platform. The default value of 23 is conservative: it is within the number of mantissa bits of a single-precision float (24) as well as within the range of a signed 32-bit integer. If generating code exclusively for platforms with wider types, a larger value can be chosen, for instance 31 or 32 for signed or unsigned 32-bit integers, respectively, or 53 (``sys.float_info.mant_dig`` on most platforms) for double-precision floats.
+     - Seed for the random number generator that is used during stiffness testing. Should be non-negative.
 
 
 Output
@@ -630,7 +624,7 @@ ODE-toolbox simplifies expressions in two ways: the expressions that it works wi
 - the propagator matrix and the inhomogeneous update terms of equations that are solved analytically (see :ref:`Computing the propagator matrix`);
 - the update expressions of equations that are solved numerically.
 
-How they are simplified is set by the ``simplify_expression`` :ref:`global option <Global options>`. Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
+How they are simplified is set by the ``simplify_expression`` parameter (see :ref:`Usage`). Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
 
 - ``expr``: the expression to be simplified;
 - ``sympy``: the SymPy module;
@@ -640,11 +634,9 @@ The default value is :python:`"collect_parameters(sympy.simplify(expr))"`. As :p
 
 .. code:: python
 
-    "options": {
-        "simplify_expression": "collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"
-    }
+    odetoolbox.analysis(indict, simplify_expression="collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))")
 
-or to switch simplification off altogether, using :python:`"simplify_expression": "expr"`. As long as ``simplify_expression`` returns a mathematically equivalent expression, the returned solvers remain correct, but the expressions in them can be longer and more expensive to evaluate during simulation. In addition, because the nonlinear terms of the input equations are simplified, a weaker simplification can cause ODE-toolbox to miss that a nonlinear term is equal to zero; an equation that could have been solved analytically is then solved numerically instead.
+or to switch simplification off altogether, using :python:`simplify_expression="expr"`. As long as ``simplify_expression`` returns a mathematically equivalent expression, the returned solvers remain correct, but the expressions in them can be longer and more expensive to evaluate during simulation. In addition, because the nonlinear terms of the input equations are simplified, a weaker simplification can cause ODE-toolbox to miss that a nonlinear term is equal to zero; an equation that could have been solved analytically is then solved numerically instead.
 
 After ``simplify_expression`` has been applied, integer-valued floating-point numbers in the result are converted to integers (see the ``max_float_to_int_bits`` option). If evaluating ``simplify_expression`` raises an exception, ODE-toolbox prints the error and exits.
 
@@ -652,7 +644,7 @@ For very large expressions, even a fast simplification can take a long time, whi
 
 **Fixed simplification.** Some steps rely on simplification to arrive at a correct result, for instance to decide whether an expression is equal to zero. These steps use :python:`sympy.simplify()` or a cheaper test directly, regardless of the values of ``simplify_expression`` and ``expression_simplification_threshold``. This is the case when checking whether a direct function of time satisfies a linear homogeneous ODE (see :ref:`Converting direct functions of time`), and during the detection of singularities in the propagators (see :ref:`Computing the propagator matrix`). These steps can therefore still take a long time, even if ``simplify_expression`` is set to a fast alternative.
 
-Computing the matrix exponential for the propagators can also be slow; see the ``use_alternative_expM`` option.
+Computing the matrix exponential for the propagators can also be slow; see the ``use_alternative_expM`` parameter (see :ref:`Usage`).
 
 
 Examples
