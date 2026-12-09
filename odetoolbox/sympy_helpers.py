@@ -237,13 +237,11 @@ def _custom_simplify_expr(expr: Union[str, sympy.matrices.MatrixBase], state_var
         # skip simplification for long expressions
         if len(str(expr)) > Config().expression_simplification_threshold:
             logging.getLogger(__name__).warning("Length of expression \"" + str(expr) + "\" exceeds sympy simplification threshold")
+            return _sympy_floats_to_ints(expr) if isinstance(expr, sympy.Basic) else expr
 
         _simplify_expr = compile(Config().simplify_expression, filename="<string>", mode="eval")
         expr_simplified = eval(_simplify_expr, globals(), {"expr": expr,
                                                            "collect_parameters": lambda e: _collect_parameters(e, state_variables=state_variables)})
-
-        if isinstance(expr_simplified, sympy.Basic):
-            expr_simplified = _sympy_floats_to_ints(expr_simplified)
 
         if isinstance(expr_simplified, sympy.Basic):
             expr_simplified = _sympy_floats_to_ints(expr_simplified)

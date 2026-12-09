@@ -382,7 +382,11 @@ The following global options are defined. Note that all are typically formatted 
    * - ``simplify_expression``
      - :python:`"collect_parameters(sympy.simplify(expr))"`
      - string
-     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"``. The function :python:`collect_parameters(e)` groups the terms of ``e`` that share a parameter as a factor (see :ref:`Input`); it only has an effect on the update expressions of equations that are solved numerically, and returns its argument unchanged everywhere else.
+     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"``. The function :python:`collect_parameters(e)` groups the terms of ``e`` that share a parameter as a factor (see :ref:`Input`); it only has an effect on the update expressions of equations that are solved numerically, and returns its argument unchanged everywhere else. See :ref:`Expression simplification` for details.
+   * - ``expression_simplification_threshold``
+     - 2500
+     - integer
+     - ``simplify_expression`` is not applied to expressions whose string representation is longer than this number of characters. See :ref:`Expression simplification`.
    * - ``forbidden_names``
      - :python:`["oo", "zoo", "nan", "NaN", "__h"]`
      - list of strings
@@ -615,10 +619,40 @@ the update equation is :eq:`eq-update-inhomogeneous` with :math:`P = \exp(-\Delt
 In some cases, elements of :math:`\mathbf{A}` may contain terms that involve a parameter of the system to be integrated. If at a later stage, the numerical value of these parameters is chosen equal to zero, a numerical singularity (division by zero) occurs. ODE-toolbox will detect the conditions (for instance, :python:`param1 - param2 = 0`) under which these singularities occur. In case potential division by zero is detected, separate, conditional solvers are generated, so that a valid solver can be selected (for the given choice of parameter values) during numerical integration.
 
 
-Working with large expressions
-------------------------------
+Expression simplification
+-------------------------
 
-In several places during processing, a SymPy expression simplification (\ :python:`simplify()`\ ) needs to be performed to ensure correctness. For very large expressions, this can result in long wait times, while it is most often found that the resulting system of equations has no analytical solution anyway. To address these performance issues with SymPy, we introduce the :python:`expression_simplification_threshold` constant, which causes expressions whose string representation is longer than this number of characters to be skipped when simplifying expressions. The default value is 2500.
+ODE-toolbox simplifies expressions in two ways: the expressions that it works with and returns are simplified in a configurable way, and some internal checks perform their own, fixed simplification.
+
+**Configurable simplification.** The following expressions are simplified:
+
+- the inhomogeneous and nonlinear terms of each input equation, and the :ref:`upper and lower thresholds <Upper and lower thresholds>` of each variable;
+- the propagator matrix and the inhomogeneous update terms of equations that are solved analytically (see :ref:`Computing the propagator matrix`);
+- the update expressions of equations that are solved numerically.
+
+How they are simplified is set by the ``simplify_expression`` :ref:`global option <Global options>`. Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
+
+- ``expr``: the expression to be simplified;
+- ``sympy``: the SymPy module;
+- ``collect_parameters(e)``: groups the terms of ``e`` that share a parameter as a factor (see :ref:`Input`). This only has an effect on the update expressions of equations that are solved numerically, and returns its argument unchanged everywhere else.
+
+The default value is :python:`"collect_parameters(sympy.simplify(expr))"`. As :python:`sympy.simplify()` tries out many different strategies, it can be very slow, especially for large expressions. Faster alternatives are to combine cheaper, more specific SymPy functions, for example:
+
+.. code:: python
+
+    "options": {
+        "simplify_expression": "collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"
+    }
+
+or to switch simplification off altogether, using :python:`"simplify_expression": "expr"`. As long as ``simplify_expression`` returns a mathematically equivalent expression, the returned solvers remain correct, but the expressions in them can be longer and more expensive to evaluate during simulation. In addition, because the nonlinear terms of the input equations are simplified, a weaker simplification can cause ODE-toolbox to miss that a nonlinear term is equal to zero; an equation that could have been solved analytically is then solved numerically instead.
+
+After ``simplify_expression`` has been applied, integer-valued floating-point numbers in the result are converted to integers (see the ``max_float_to_int_bits`` option). If evaluating ``simplify_expression`` raises an exception, ODE-toolbox prints the error and exits.
+
+For very large expressions, even a fast simplification can take a long time, while it is most often found that the resulting system of equations has no analytical solution anyway. Therefore, ``simplify_expression`` is not applied to expressions whose string representation is longer than ``expression_simplification_threshold`` characters (by default, 2500); instead, a warning is logged.
+
+**Fixed simplification.** Some steps rely on simplification to arrive at a correct result, for instance to decide whether an expression is equal to zero. These steps use :python:`sympy.simplify()` or a cheaper test directly, regardless of the values of ``simplify_expression`` and ``expression_simplification_threshold``. This is the case when checking whether a direct function of time satisfies a linear homogeneous ODE (see :ref:`Converting direct functions of time`), and during the detection of singularities in the propagators (see :ref:`Computing the propagator matrix`). These steps can therefore still take a long time, even if ``simplify_expression`` is set to a fast alternative.
+
+Computing the matrix exponential for the propagators can also be slow; see the ``use_alternative_expM`` option.
 
 
 Examples

@@ -306,7 +306,7 @@ class SystemOfShapes:
             lhs = eq.lhs.subs(substitutions, simultaneous=True)
             rhs = eq.rhs.subs(substitutions, simultaneous=True)
 
-            if sympy.simplify(lhs - rhs) == 0:
+            if _is_zero(lhs - rhs):
                 # implied by the substitutions found so far
                 continue
 
