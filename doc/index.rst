@@ -582,7 +582,7 @@ When :math:`A` is invertible, the integral can be evaluated as
 
    Q = A^{-1}(P - I)
 
-However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and the product :math:`Qb` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_:
+However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and the product :math:`Qb` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_:
 
 .. math::
 
@@ -853,6 +853,9 @@ References
 .. [3] Inga Blundell, Dimitri Plotnikov, Jochen Martin Eppler and Abigail Morrison (2018) **Automatically selecting a suitable integration scheme for systems of differential equations in neuron models.** Front. Neuroinform. `doi:10.3389/fninf.2018.00050 <https://doi.org/10.3389/fninf.2018.00050>`__.
 
 .. [4] Van Loan, C. (1978). Computing integrals involving the matrix exponential. IEEE Transactions on Automatic Control, 23(3), 395–404. https://doi.org/10.1109/tac.1978.1101743
+
+.. [5] Rotter, S., & Diesmann, M. (1999). Exact digital simulation of the integrate-and-fire model with time-dependent inputs. Neural Computation, 11(8), 1825–1840. https://doi.org/10.1162/089976699300016742
+
 
 Acknowledgements
 ----------------
