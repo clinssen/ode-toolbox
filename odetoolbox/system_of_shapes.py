@@ -220,10 +220,10 @@ class SystemOfShapes:
         h = sympy.Symbol(Config().output_timestep_symbol, real=True)
 
         if all(_is_zero(b_i) for b_i in b):
-            return _custom_simplify_expr(expM(A * h)), sympy.zeros(N, 1)
+            return _custom_simplify_expr(expM(A * h), state_variables=self.x_), sympy.zeros(N, 1)
 
         augmented_A = A.row_join(b).col_join(sympy.zeros(1, N + 1))
-        augmented_P = _custom_simplify_expr(expM(augmented_A * h))
+        augmented_P = _custom_simplify_expr(expM(augmented_A * h), state_variables=self.x_)
 
         return augmented_P[:N, :N], augmented_P[:N, N]
 

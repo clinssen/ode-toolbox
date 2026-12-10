@@ -104,7 +104,7 @@ class MixedIntegrator(Integrator):
                 self.analytic_solver_dict["parameters"] = {}
             self.analytic_solver_dict["parameters"].update(self._parameters)
         self.analytic_integrator = None
-        self._update_expr = self._system_of_shapes.generate_numeric_solver()["update_expressions"].copy()
+        self._update_expr = self._system_of_shapes.generate_numeric_solver(state_variables=self._system_of_shapes.x_)["update_expressions"].copy()
         self._update_expr_wrapped = {}
 
         self.all_variable_symbols = list(self._system_of_shapes.x_)
