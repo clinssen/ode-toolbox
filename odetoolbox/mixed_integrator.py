@@ -137,8 +137,7 @@ class MixedIntegrator(Integrator):
         # obtain numerical solver, only for cse cases
         if self.numeric_solver_dict is None:
             # generate numerical solver from system of shapes
-            runtime_numeric_solver = (
-                self._system_of_shapes.generate_numeric_solver())
+            runtime_numeric_solver = self._system_of_shapes.generate_numeric_solver(state_variables=self._system_of_shapes.x_)
         else:  # numerical solver has been provided
             runtime_numeric_solver = copy.deepcopy(self.numeric_solver_dict)
 

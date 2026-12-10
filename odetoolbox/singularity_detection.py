@@ -243,7 +243,7 @@ class SingularityDetection:
         try:
             for c1, c2 in [(cond1, cond2), (cond2, cond1)]:
                 residual = (c2.lhs - c2.rhs).subs(c1.lhs, c1.rhs)
-                if not sympy.simplify(residual) == 0:
+                if not _is_zero(residual):
                     return False
         except Exception:
             return False
@@ -276,7 +276,7 @@ class SingularityDetection:
                 return True
 
             for solution in solutions:
-                if not any(sympy.simplify((ineq.lhs - ineq.rhs).subs(solution)) == 0 for ineq in inequalities):
+                if not any(_is_zero((ineq.lhs - ineq.rhs).subs(solution)) for ineq in inequalities):
                     # this solution satisfies all the inequalities
                     return False
 

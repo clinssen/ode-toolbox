@@ -84,7 +84,6 @@ class TestDoubleExponential:
                                 "initial_values": {"I_aux": "0."}},
                                {"expression": "I' = I_aux - I / tau_2",
                                 "initial_values": {"I": "0"}}],
-                  "options": {"output_timestep_symbol": "__h"},
                   "parameters": {"tau_1": str(tau_1),
                                  "tau_2": str(tau_2),
                                  "w": "3.14",

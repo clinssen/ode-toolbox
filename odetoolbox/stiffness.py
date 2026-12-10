@@ -24,6 +24,8 @@ import numpy as np
 
 from odetoolbox.sympy_helpers import _sympy_parse_real, sympy_globals
 
+from .config import Config
+
 from .mixed_integrator import MixedIntegrator
 from .mixed_integrator import ParametersIncompleteException
 from .spike_generator import SpikeGenerator
@@ -31,25 +33,25 @@ from .spike_generator import SpikeGenerator
 
 class StiffnessTester:
 
-    def __init__(self, system_of_shapes, shapes, analytic_solver_dict=None, parameters=None, stimuli=None, random_seed=123, max_step_size=np.inf, integration_accuracy_abs=1E-6, integration_accuracy_rel=1E-6, sim_time=100., alias_spikes=False):
+    def __init__(self, system_of_shapes, shapes, analytic_solver_dict=None, parameters=None, stimuli=None, random_seed=None, max_step_size=None, integration_accuracy_abs=None, integration_accuracy_rel=None, sim_time=None, alias_spikes=False):
         r"""
         :param system_of_shapes: Dynamical system to solve.
         :param shapes: List of shapes in the dynamical system.
         :param analytic_solver_dict: Analytic solver dictionary from ODE-toolbox analysis result.
         :param parameters: Dictionary mapping parameter name (as string) to value expression.
         :param stimuli: Dictionary containing spiking stimuli.
-        :param random_seed: Random number generator seed.
-        :param max_step_size: The maximum step size taken by the integrator.
-        :param integration_accuracy_abs: Absolute integration accuracy.
-        :param integration_accuracy_rel: Relative integration accuracy.
-        :param sim_time: How long to simulate for.
+        :param random_seed: Random number generator seed. If None, use the value of the global configuration option of the same name.
+        :param max_step_size: The maximum step size taken by the integrator. If None, use the value of the global configuration option of the same name.
+        :param integration_accuracy_abs: Absolute integration accuracy. If None, use the value of the global configuration option of the same name.
+        :param integration_accuracy_rel: Relative integration accuracy. If None, use the value of the global configuration option of the same name.
+        :param sim_time: How long to simulate for. If None, use the value of the global configuration option of the same name.
         :param alias_spikes: Whether to alias spike times to the numerical integration grid. `False` means that precise integration will be used for spike times whenever possible. `True` means that after taking a timestep :math:`dt` and arriving at :math:`t`, spikes from :math:`\langle t - dt, t]` will only be processed at time :math:`t`.
         """
         self.alias_spikes = alias_spikes
-        self.max_step_size = max_step_size
-        self.integration_accuracy_abs = integration_accuracy_abs
-        self.integration_accuracy_rel = integration_accuracy_rel
-        self.sim_time = sim_time
+        self.max_step_size = float(Config().max_step_size if max_step_size is None else max_step_size)
+        self.integration_accuracy_abs = float(Config().integration_accuracy_abs if integration_accuracy_abs is None else integration_accuracy_abs)
+        self.integration_accuracy_rel = float(Config().integration_accuracy_rel if integration_accuracy_rel is None else integration_accuracy_rel)
+        self.sim_time = float(Config().sim_time if sim_time is None else sim_time)
         self._system_of_shapes = system_of_shapes
         self.symbolic_jacobian_ = self._system_of_shapes.get_jacobian_matrix()
         self.shapes = shapes
@@ -64,7 +66,7 @@ class StiffnessTester:
             self._stimuli = []
         else:
             self._stimuli = stimuli
-        self.random_seed = random_seed
+        self.random_seed = int(Config().random_seed if random_seed is None else random_seed)
 
         self.analytic_solver_dict = analytic_solver_dict
         if not self.analytic_solver_dict is None:

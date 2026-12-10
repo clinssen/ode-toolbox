@@ -29,7 +29,8 @@ def test_coupled_inhomogeneous_system_is_analytical():
     model = load_test_json("amat.json")
     result = odetoolbox.analysis(
         model,
-        disable_stiffness_check=False)
+        disable_stiffness_check=False,
+        simplify_expression="sympy.logcombine(sympy.powsimp(sympy.expand(expr)))")
     assert len(result) == 1
     solver = result[0]
     assert solver["solver"] == "analytical"      # check solver is analytical

@@ -19,8 +19,5 @@
     ],
     "parameters": {
         "tau": "10"
-    },
-    "options": {
-        "output_timestep_symbol": "__h"
     }
 }

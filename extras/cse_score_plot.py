@@ -30,8 +30,8 @@ MODELS = {"iaf_psc_exp": "tests/iaf_psc_exp.json",
           "amat_symbolic": "tests/amat_symbolic.json",
           "hh_symbolic": "tests/hh_symbolic.json"}
 
-# applied to every model for variants that do not set their own simplify_expression (see VARIANTS), overriding any
-# "simplify_expression" option in the model file; set to None to use each file's own setting
+# applied to every model for variants that do not set their own simplify_expression (see VARIANTS); set to None to use
+# the ODE-toolbox default
 #SIMPLIFY_EXPRESSION = "sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"
 SIMPLIFY_EXPRESSION = None
 
@@ -94,10 +94,9 @@ for model, path in MODELS.items():
     for key, _, disable_cse, preserve, simplify in VARIANTS:
         indict = json.loads(json.dumps(base_indict))
         simplify = simplify or SIMPLIFY_EXPRESSION
-        if simplify is not None:
-            indict.setdefault("options", {})["simplify_expression"] = simplify
         kwargs = dict(disable_stiffness_check=True, disable_cse=disable_cse, preserve_expressions=preserve,
-                      disable_singularity_detection=True, disable_singularity_mitigation=True)
+                      disable_singularity_detection=True, disable_singularity_mitigation=True,
+                      simplify_expression=simplify)
         solvers = odetoolbox.analysis(indict, **kwargs)
         outputs = {"": solvers}     # file name suffix -> solvers
         numeric_solvers = solvers

@@ -21,9 +21,6 @@
             "initial_values": {}
         }
     ],
-    "options": {
-        "output_timestep_symbol": "__h"
-    },
     "parameters": {
         "C_m": "250",
         "E_L": "(-70)",

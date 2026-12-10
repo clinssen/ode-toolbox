@@ -25,10 +25,6 @@
             "initial_values": { "refr_t": "0" }
         }
     ],
-    "options": {
-        "output_timestep_symbol": "__h",
-        "simplify_expression": "sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"
-    },
     "parameters": {
         "I_e_stim_total": "0"
     }

@@ -89,19 +89,34 @@ def _find_analytically_solvable_equations(shape_sys, shapes, parameters=None):
     return dependency_edges, node_is_analytically_solvable
 
 
-def _read_global_config(indict):
+def _read_global_config(indict, api_options: Optional[Dict[str, Any]] = None):
     r"""
     Process global configuration options.
 
-    Options that are not specified in ``indict`` take their default values (and not the values from a previous invocation).
+    Model options are read from the ``"options"`` dictionary in ``indict``. API options are read from ``api_options``; options in there that are None are not set. API options cannot be specified in ``indict``.
+
+    Options that are not specified take their default values (and not the values from a previous invocation).
     """
     logging.getLogger(__name__).debug("Processing global options...")
     Config.reset()
     if "options" in indict.keys():
         for key, value in indict["options"].items():
-            assert key in Config.config.keys(
-            ), "Unknown key specified in global options dictionary: \"" + str(key) + "\""
-            Config.config[key] = value
+            if key in Config.API_OPTIONS:
+                raise MalformedInputException("The option \"" + str(key) + "\" cannot be specified in the input; pass it as a parameter to odetoolbox.analysis() instead")
+
+            if key not in Config.MODEL_OPTIONS:
+                raise MalformedInputException("Unknown key specified in global options dictionary: \"" + str(key) + "\"")
+
+            Config.config[key] = Config.coerce(key, value)
+
+    if api_options is not None:
+        for key, value in api_options.items():
+            assert key in Config.API_OPTIONS
+            if value is not None:
+                Config.config[key] = value
+
+    if Config().random_seed < 0:
+        raise MalformedInputException("Random seed needs to be a non-negative integer")
 
 
 def _from_json_to_shapes(
@@ -230,20 +245,8 @@ def symbol_appears_in_any_expr(param_name, solver_json) -> bool:
     return False
 
 
-def _analysis(indict,
-              disable_stiffness_check: bool = False,
-              disable_analytic_solver: bool = False,
-              disable_singularity_detection: bool = False,
-              disable_singularity_mitigation: bool = False,
-              use_alternative_expM: bool = False,
-              preserve_expressions: Union[bool,
-                                          Iterable[str]] = False,
-              disable_cse: bool = False,
-              log_level: Union[str,
-                               int] = logging.WARNING) -> Tuple[List[Dict],
-                                                                SystemOfShapes,
-                                                                List[Shape]]:
-    """
+def _analysis(indict, disable_stiffness_check: bool = False, disable_analytic_solver: bool = False, disable_singularity_detection: bool = False, disable_singularity_mitigation: bool = False, use_alternative_expM: Optional[bool] = None, preserve_expressions: Optional[Union[bool, Iterable[str]]] = None, disable_cse: bool = False, log_level: Union[str, int] = logging.WARNING, simplify_expression: Optional[str] = None, expression_simplification_threshold: Optional[int] = None, output_timestep_symbol: Optional[str] = None, differential_order_symbol: Optional[str] = None, propagators_prefix: Optional[str] = None, forbidden_names: Optional[List[str]] = None, max_float_to_int_bits: Optional[int] = None) -> Tuple[List[Dict], SystemOfShapes, List[Shape]]:
+    r"""
     Like analysis(), but additionally returns ``shape_sys`` and ``shapes``.
 
     For internal use only. External code won't be relying on this but makes it a good area for debugging.
@@ -262,7 +265,17 @@ def _analysis(indict,
             "Warning: empty input (no dynamical equations found); returning empty output")
         return [], SystemOfShapes.from_shapes([]), []
 
-    _read_global_config(indict)
+    _read_global_config(indict, api_options={"simplify_expression": simplify_expression,
+                                             "expression_simplification_threshold": expression_simplification_threshold,
+                                             "output_timestep_symbol": output_timestep_symbol,
+                                             "differential_order_symbol": differential_order_symbol,
+                                             "propagators_prefix": propagators_prefix,
+                                             "forbidden_names": forbidden_names,
+                                             "use_alternative_expM": use_alternative_expM,
+                                             "max_float_to_int_bits": max_float_to_int_bits,
+                                             "preserve_expressions": preserve_expressions})
+
+    preserve_expressions = Config().preserve_expressions
 
     # copy parameters from the input and make sure keys are of type
     # sympy.Symbol
@@ -310,13 +323,7 @@ def _analysis(indict,
     if analytic_syms:
         logging.getLogger(__name__).info("Generating propagators for the following symbols: " + ", ".join([str(k) for k in analytic_syms]))
         sub_sys = shape_sys.get_sub_system(analytic_syms)
-
-        # analytical subsystem chosen calling generate propagrator solver
-        analytic_solver_json = sub_sys.generate_propagator_solver(
-            disable_singularity_detection=disable_singularity_detection,
-            disable_singularity_mitigation=disable_singularity_mitigation,
-            use_alternative_expM=use_alternative_expM)
-
+        analytic_solver_json = sub_sys.generate_propagator_solver(disable_singularity_detection=disable_singularity_detection, disable_singularity_mitigation=disable_singularity_mitigation, use_alternative_expM=Config().use_alternative_expM)
         analytic_solver_json["solver"] = "analytical"
         solvers_json.append(analytic_solver_json)
 
@@ -339,23 +346,11 @@ def _analysis(indict,
                     "Stiffness test requested, but PyGSL not available")
 
             logging.getLogger(__name__).info("Performing stiffness test...")
-            kwargs = {}   # type: Dict[str, Any]
-            if "options" in indict.keys(
-            ) and "random_seed" in indict["options"].keys():
-                random_seed = int(indict["options"]["random_seed"])
-                assert random_seed >= 0, "Random seed needs to be a non-negative integer"
-                kwargs["random_seed"] = random_seed
+            kwargs = {key: Config()[key] for key in ["random_seed", "sim_time", "max_step_size", "integration_accuracy_abs", "integration_accuracy_rel"]}   # type: Dict[str, Any]
             if "parameters" in indict.keys():
                 kwargs["parameters"] = indict["parameters"]
             if "stimuli" in indict.keys():
                 kwargs["stimuli"] = indict["stimuli"]
-            for key in [
-                "sim_time",
-                "max_step_size",
-                "integration_accuracy_abs",
-                    "integration_accuracy_rel"]:
-                if "options" in indict.keys() and key in Config().keys():
-                    kwargs[key] = float(Config()[key])
             if analytic_solver_json is not None:
                 kwargs["analytic_solver_dict"] = analytic_solver_json
             tester = StiffnessTester(sub_sys, shapes, **kwargs)
@@ -545,17 +540,7 @@ def _init_logging(log_level: Union[str, int] = logging.WARNING):
     logger.setLevel(log_level)
 
 
-def analysis(indict,
-             disable_stiffness_check: bool = False,
-             disable_analytic_solver: bool = False,
-             disable_singularity_detection: bool = False,
-             disable_singularity_mitigation: bool = False,
-             use_alternative_expM: bool = False,
-             preserve_expressions: Union[bool,
-                                         Iterable[str]] = False,
-             disable_cse: bool = False,
-             log_level: Union[str,
-                              int] = logging.WARNING) -> List[Dict]:
+def analysis(indict, disable_stiffness_check: bool = False, disable_analytic_solver: bool = False, disable_singularity_detection: bool = False, disable_singularity_mitigation: bool = False, use_alternative_expM: Optional[bool] = None, preserve_expressions: Optional[Union[bool, Iterable[str]]] = None, disable_cse: bool = False, log_level: Union[str, int] = logging.WARNING, simplify_expression: Optional[str] = None, expression_simplification_threshold: Optional[int] = None, output_timestep_symbol: Optional[str] = None, differential_order_symbol: Optional[str] = None, propagators_prefix: Optional[str] = None, forbidden_names: Optional[List[str]] = None, max_float_to_int_bits: Optional[int] = None) -> List[Dict]:
     r"""
     The main entry point of the ODE-toolbox API.
 
@@ -564,10 +549,19 @@ def analysis(indict,
     :param disable_analytic_solver: Set to True to return numerical solver recommendations, and no propagators, even for ODEs that are analytically tractable.
     :param disable_singularity_detection: Set to True to disable detection of conditions under which numerical singularities (division by zero) could occur in the generated analytic solver. This can be useful for analytic solvers containing a large amount of conditions, which could take a long time to compute. If True, no warning messages or mitigations will be returned in case of potential singularities.
     :param disable_singularity_mitigation: (Only useful if ``disable_singularity_detection`` is False.) Set to True to disable mitigation of conditions under which numerical singularities (division by zero) could occur in the generated analytic solver. This can be useful for analytic solvers containing a large amount of conditions, which could take a long time to compute. If True, at most one analytic solver will be returned, in which numerical singularities could occur.
-    :param use_alternative_expM: If :python:`False`, use the sympy function ``sympy.exp`` to compute the matrix exponential. If :python:`True`, use an alternative function (see :py:func:`odetoolbox.sympy_helpers.expMt` for details). This can be useful as calls to ``sympy.exp`` can sometimes take a very large amount of time.
-    :param preserve_expressions: Set to True, or a list of strings corresponding to individual variable names, to disable internal rewriting of expressions, and return same output as input expression where possible. Only applies to variables specified as first-order differential equations.
+    :param use_alternative_expM: If :python:`False` (the default), use the sympy function ``sympy.exp`` to compute the matrix exponential. If :python:`True`, use an alternative function (see :py:func:`odetoolbox.sympy_helpers.expMt` for details). This can be useful as calls to ``sympy.exp`` can sometimes take a very large amount of time.
+    :param preserve_expressions: Set to True, or a list of strings corresponding to individual variable names, to disable internal rewriting of expressions, and return same output as input expression where possible. Only applies to variables specified as first-order differential equations. Default: :python:`False`.
     :param log_level: Sets the logging threshold. Logging messages which are less severe than ``log_level`` will be ignored. Log levels can be provided as an integer or string, for example "INFO" (more messages) or "WARN" (fewer messages). For a list of valid logging levels, see https://docs.python.org/3/library/logging.html#logging-levels
     :param disable_cse: If False (the default), perform common subexpression elimination (CSE) on the update expressions and propagators of the generated solvers (including conditional solvers); the helper expressions are returned under the ``"cse"`` key. If True, all expressions are returned in full.
+    :param simplify_expression: Python expression, evaluated using ``eval()``, that simplifies the expression ``expr``. Default: :python:`"collect_parameters(sympy.simplify(expr))"`. For details, see https://ode-toolbox.readthedocs.io/en/main/#expression-simplification
+    :param expression_simplification_threshold: ``simplify_expression`` is not applied to expressions whose string representation is longer than this number of characters. Default: 2500.
+    :param output_timestep_symbol: Name of the variable that contains the numerical value of the timestep during simulation. Default: :python:`"__h"`.
+    :param differential_order_symbol: String appended n times to output variable names to indicate differential order n. Default: :python:`"__d"`.
+    :param propagators_prefix: Prefix of the names of generated propagator terms. Default: :python:`"__P"`.
+    :param forbidden_names: Emit an error if a variable or parameter by one of these names occurs in the input. Default: :python:`["oo", "zoo", "nan", "NaN", "__h"]`.
+    :param max_float_to_int_bits: Integer-valued floating-point numbers in expressions are converted to integers only if their magnitude is strictly less than :math:`2^N`, where :math:`N` is the value of this parameter. Default: 23.
+
+    For all keyword parameters whose default is None, None means: use the default value.
 
     :return: The result of the analysis. For details, see https://ode-toolbox.readthedocs.io/en/latest/index.html#output
     """
@@ -579,5 +573,12 @@ def analysis(indict,
                         use_alternative_expM=use_alternative_expM,
                         preserve_expressions=preserve_expressions,
                         disable_cse=disable_cse,
-                        log_level=log_level)
+                        log_level=log_level,
+                        simplify_expression=simplify_expression,
+                        expression_simplification_threshold=expression_simplification_threshold,
+                        output_timestep_symbol=output_timestep_symbol,
+                        differential_order_symbol=differential_order_symbol,
+                        propagators_prefix=propagators_prefix,
+                        forbidden_names=forbidden_names,
+                        max_float_to_int_bits=max_float_to_int_bits)
     return d
