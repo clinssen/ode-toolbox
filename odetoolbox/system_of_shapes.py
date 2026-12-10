@@ -206,7 +206,7 @@ class SystemOfShapes:
         return SystemOfShapes(x_sub, A_sub, b_sub, c_sub, shapes_sub)
 
     @staticmethod
-    def _exponentiate_block(A: sympy.Matrix, b: sympy.Matrix, expM) -> Tuple[sympy.Matrix, sympy.Matrix]:
+    def _exponentiate_block(x: sympy.Matrix, A: sympy.Matrix, b: sympy.Matrix, expM) -> Tuple[sympy.Matrix, sympy.Matrix]:
         r"""
         Compute the propagator matrix :math:`P = \exp(A h)` and the inhomogeneous update term :math:`Qb` for a single (square) block :math:`A` with inhomogeneous term :math:`b`, using the Van Loan method:
 
@@ -220,14 +220,14 @@ class SystemOfShapes:
         h = sympy.Symbol(Config().output_timestep_symbol, real=True)
 
         if all(_is_zero(b_i) for b_i in b):
-            return _custom_simplify_expr(expM(A * h), state_variables=self.x_), sympy.zeros(N, 1)
+            return _custom_simplify_expr(expM(A * h), state_variables=x), sympy.zeros(N, 1)
 
         augmented_A = A.row_join(b).col_join(sympy.zeros(1, N + 1))
-        augmented_P = _custom_simplify_expr(expM(augmented_A * h), state_variables=self.x_)
+        augmented_P = _custom_simplify_expr(expM(augmented_A * h), state_variables=x)
 
         return augmented_P[:N, :N], augmented_P[:N, N]
 
-    def _generate_propagator_matrix(self, A: sympy.Matrix, b: sympy.Matrix, use_alternative_expM: bool = False) -> Tuple[sympy.Matrix, sympy.Matrix]:
+    def _generate_propagator_matrix(self, x: sympy.Matrix, A: sympy.Matrix, b: sympy.Matrix, use_alternative_expM: bool = False) -> Tuple[sympy.Matrix, sympy.Matrix]:
         r"""
         Generate the propagator matrix :math:`P` and the inhomogeneous update term :math:`Qb` by matrix exponentiation (see :py:meth:`_exponentiate_block`).
 
@@ -246,7 +246,7 @@ class SystemOfShapes:
             P_blocks = []
             Qb_blocks = []
             for s in block_indices:
-                P_block, Qb_block = self._exponentiate_block(A[s, s], b[s, :], expM)
+                P_block, Qb_block = self._exponentiate_block(x[s, :], A[s, s], b[s, :], expM)
                 P_blocks.append(P_block)
                 Qb_blocks.append(Qb_block)
 
@@ -255,7 +255,7 @@ class SystemOfShapes:
         except GetBlockDiagonalException:
             # naive: calculate propagators in one step -- can be quite slow if ``A`` is a large matrix
             logging.getLogger(__name__).debug("Computing propagator matrix...")
-            P, Qb = self._exponentiate_block(A, b, expM)
+            P, Qb = self._exponentiate_block(x, A, b, expM)
 
         # check the result
         if sympy.I in sympy.preorder_traversal(P) or sympy.I in sympy.preorder_traversal(Qb):
@@ -344,7 +344,7 @@ class SystemOfShapes:
         Generate the propagator matrix and symbolic expressions for propagator-based updates; return as JSON.
         """
 
-        P, Qb = self._generate_propagator_matrix(self.A_, self.b_, use_alternative_expM=use_alternative_expM)
+        P, Qb = self._generate_propagator_matrix(self.x_, self.A_, self.b_, use_alternative_expM=use_alternative_expM)
 
         #
         #    singularity detection
