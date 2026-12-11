@@ -203,7 +203,7 @@ def symbol_appears_in_any_expr(param_name, solver_json) -> bool:
     return False
 
 
-def _analysis(indict, disable_stiffness_check: bool = False, disable_analytic_solver: bool = False, disable_singularity_detection: bool = False, disable_singularity_mitigation: bool = False, use_alternative_expM: Optional[bool] = None, preserve_expressions: Optional[Union[bool, Iterable[str]]] = None, log_level: Union[str, int] = logging.WARNING, simplify_expression: Optional[str] = None, expression_simplification_threshold: Optional[int] = None, output_timestep_symbol: Optional[str] = None, differential_order_symbol: Optional[str] = None, propagators_prefix: Optional[str] = None, forbidden_names: Optional[List[str]] = None, max_float_to_int_bits: Optional[int] = None) -> Tuple[List[Dict], SystemOfShapes, List[Shape]]:
+def _analysis(indict, disable_stiffness_check: bool = False, disable_analytic_solver: bool = False, disable_singularity_detection: bool = False, disable_singularity_mitigation: bool = False, use_alternative_expM: Optional[bool] = None, preserve_expressions: Optional[Union[bool, Iterable[str]]] = None, log_level: Union[str, int] = logging.WARNING, simplify_expression: Optional[str] = None, expression_simplification_threshold: Optional[int] = None, output_timestep_symbol: Optional[str] = None, differential_order_symbol: Optional[str] = None, propagators_prefix: Optional[str] = None, forbidden_names: Optional[List[str]] = None, max_float_to_int_bits: Optional[int] = None, allow_time_dependent_propagators: Optional[bool] = None) -> Tuple[List[Dict], SystemOfShapes, List[Shape]]:
     r"""
     Like analysis(), but additionally returns ``shape_sys`` and ``shapes``.
 
@@ -229,7 +229,8 @@ def _analysis(indict, disable_stiffness_check: bool = False, disable_analytic_so
                                              "forbidden_names": forbidden_names,
                                              "use_alternative_expM": use_alternative_expM,
                                              "max_float_to_int_bits": max_float_to_int_bits,
-                                             "preserve_expressions": preserve_expressions})
+                                             "preserve_expressions": preserve_expressions,
+                                             "allow_time_dependent_propagators": allow_time_dependent_propagators})
 
     preserve_expressions = Config().preserve_expressions
 
@@ -426,7 +427,7 @@ def _init_logging(log_level: Union[str, int] = logging.WARNING):
     logger.setLevel(log_level)
 
 
-def analysis(indict, disable_stiffness_check: bool = False, disable_analytic_solver: bool = False, disable_singularity_detection: bool = False, disable_singularity_mitigation: bool = False, use_alternative_expM: Optional[bool] = None, preserve_expressions: Optional[Union[bool, Iterable[str]]] = None, log_level: Union[str, int] = logging.WARNING, simplify_expression: Optional[str] = None, expression_simplification_threshold: Optional[int] = None, output_timestep_symbol: Optional[str] = None, differential_order_symbol: Optional[str] = None, propagators_prefix: Optional[str] = None, forbidden_names: Optional[List[str]] = None, max_float_to_int_bits: Optional[int] = None) -> List[Dict]:
+def analysis(indict, disable_stiffness_check: bool = False, disable_analytic_solver: bool = False, disable_singularity_detection: bool = False, disable_singularity_mitigation: bool = False, use_alternative_expM: Optional[bool] = None, preserve_expressions: Optional[Union[bool, Iterable[str]]] = None, log_level: Union[str, int] = logging.WARNING, simplify_expression: Optional[str] = None, expression_simplification_threshold: Optional[int] = None, output_timestep_symbol: Optional[str] = None, differential_order_symbol: Optional[str] = None, propagators_prefix: Optional[str] = None, forbidden_names: Optional[List[str]] = None, max_float_to_int_bits: Optional[int] = None, allow_time_dependent_propagators: Optional[bool] = None) -> List[Dict]:
     r"""
     The main entry point of the ODE-toolbox API.
 
@@ -445,6 +446,7 @@ def analysis(indict, disable_stiffness_check: bool = False, disable_analytic_sol
     :param propagators_prefix: Prefix of the names of generated propagator terms. Default: :python:`"__P"`.
     :param forbidden_names: Emit an error if a variable or parameter by one of these names occurs in the input. Default: :python:`["oo", "zoo", "nan", "NaN", "__h"]`.
     :param max_float_to_int_bits: Integer-valued floating-point numbers in expressions are converted to integers only if their magnitude is strictly less than :math:`2^N`, where :math:`N` is the value of this parameter. Default: 23.
+    :param allow_time_dependent_propagators: If :python:`False` (the default), the propagators of analytic solvers only depend on the parameters and the timestep, so that they only need to be recomputed when one of these changes: the inhomogeneous (constant) terms of the equations, which can contain quantities that change in time (such as external inputs), appear in the update expressions instead. If :python:`True`, the inhomogeneous terms are included in the propagators, which yields fewer propagators and simpler update expressions; however, the propagators then also have to be recomputed whenever a quantity in an inhomogeneous term changes. For details, see https://ode-toolbox.readthedocs.io/en/main/#computing-the-update-expressions
 
     For all keyword parameters whose default is None, None means: use the default value.
 
@@ -464,5 +466,6 @@ def analysis(indict, disable_stiffness_check: bool = False, disable_analytic_sol
                         differential_order_symbol=differential_order_symbol,
                         propagators_prefix=propagators_prefix,
                         forbidden_names=forbidden_names,
-                        max_float_to_int_bits=max_float_to_int_bits)
+                        max_float_to_int_bits=max_float_to_int_bits,
+                        allow_time_dependent_propagators=allow_time_dependent_propagators)
     return d

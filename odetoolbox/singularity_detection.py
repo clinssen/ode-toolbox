@@ -169,6 +169,10 @@ class SingularityDetection:
             assert symbol.is_real
             singularity_set = sympy.calculus.singularities(expr, symbol=symbol, domain=sympy.Reals)
             for singular_value in SingularityDetection._get_singular_values(singularity_set):
+                if singular_value.is_rational_function():
+                    # cancel common factors, e.g. (k**3 - k**2*m)/(k**2 - k*m) -> k, so that conditions that are equivalent are recognised as duplicates
+                    singular_value = sympy.cancel(singular_value)
+
                 singular_value = _sympy_floats_to_ints(singular_value)
                 singular_condition = SymmetricEq(symbol, singular_value)
                 sub_expr_conds.add(singular_condition)
@@ -178,12 +182,16 @@ class SingularityDetection:
         return conditions
 
     @staticmethod
-    def find_inhomogeneous_singularities(A: sympy.Matrix, b: sympy.Matrix, Qb: Optional[sympy.Matrix] = None) -> Set[SymmetricEq]:
+    def find_inhomogeneous_singularities(A: sympy.Matrix, b: sympy.Matrix, Qb: Optional[sympy.Matrix] = None, Q: Optional[sympy.Matrix] = None) -> Set[SymmetricEq]:
         r"""Find singularities in the inhomogeneous part of the update equations.
 
-        If the inhomogeneous update term :math:`Qb` (as obtained by the Van Loan method, see :py:meth:`SystemOfShapes._exponentiate_block`) is given, each of its entries is checked. :math:`Qb` contains singularities wherever (a block of) :math:`A` becomes singular for particular parameter values, which need not coincide with a zero on the diagonal of :math:`A`. Moreover, a constant input in one row is propagated through :math:`A` into the :math:`Qb` of downstream rows that have no inhomogeneous term of their own, e.g. for :math:`y' = -ky + I,\; x' = -gx + y`, the update term for :math:`x` contains a factor :math:`1/g`, while :math:`b_x = 0`.
+        The inhomogeneous update term is :math:`Qb`, where :math:`Q` is obtained by the Van Loan method (see :py:meth:`SystemOfShapes._exponentiate_block`). It contains singularities wherever (a block of) :math:`A` becomes singular for particular parameter values, which need not coincide with a zero on the diagonal of :math:`A`. Moreover, a constant input in one row is propagated through :math:`A` into the update of downstream rows that have no inhomogeneous term of their own, e.g. for :math:`y' = -ky + I,\; x' = -gx + y`, the update for :math:`x` contains the term :math:`Q_{xy} I`, in which :math:`Q_{xy}` contains a factor :math:`1/g`, while :math:`b_x = 0`.
 
-        If :math:`Qb` is not given, or if checking one of its entries fails, the particular solution :math:`-b_i / A_{ii}` is checked instead, for each row :math:`i` with :math:`b_i \neq 0` (or only for the rows whose check failed). This is only exact for rows that are decoupled from the other rows, and is not performed when :math:`Qb` could be checked, because it can yield spurious conditions: for instance, for :math:`x'' = -ab x - (a + b) x' + I`, it yields :math:`a = -b`, for which the system is not singular.
+        If the matrix :math:`Q` is given, each of its entries :math:`Q_{ij}` for which :math:`b_j \neq 0` is checked. This is the case when the entries of :math:`Q` are returned as separate propagators (see the ``allow_time_dependent_propagators`` option). As these are evaluated separately, a singularity in :math:`Q_{ij}` is not removed when it happens to be cancelled symbolically by a factor in :math:`b_j`, so the entries of :math:`Q` are checked rather than those of :math:`Qb`.
+
+        Otherwise, if the inhomogeneous update term :math:`Qb` is given, each of its entries is checked.
+
+        If neither is given, or if checking one of the entries fails, the particular solution :math:`-b_i / A_{ii}` is checked instead, for each row :math:`i` with :math:`b_i \neq 0` (or only for the rows whose check failed). This is only exact for rows that are decoupled from the other rows, and is not performed when :math:`Q` or :math:`Qb` could be checked, because it can yield spurious conditions: for instance, for :math:`x'' = -ab x - (a + b) x' + I`, it yields :math:`a = -b`, for which the system is not singular.
 
         Parameters
         ----------
@@ -192,7 +200,9 @@ class SingularityDetection:
         b : sympy.Matrix
             inhomogeneous term
         Qb : Optional[sympy.Matrix]
-            inhomogeneous update term (one entry per row of :math:`A`)
+            inhomogeneous update term (one entry per row of :math:`A`); ignored if ``Q`` is given
+        Q : Optional[sympy.Matrix]
+            matrix (of the same shape as :math:`A`) such that the inhomogeneous update term is :math:`Qb`
 
         Returns
         -------
@@ -205,20 +215,28 @@ class SingularityDetection:
         try:
             conditions = set()
 
-            if Qb is None:
+            if Q is not None:
+                exprs_to_check = [(row, Q[row, col]) for row in range(Q.shape[0]) for col in range(Q.shape[1]) if not _is_zero(b[col])]
+            elif Qb is not None:
+                exprs_to_check = [(row, Qb[row]) for row in range(Qb.shape[0])]
+            else:
+                exprs_to_check = None
+
+            if exprs_to_check is None:
                 rows_to_check_particular_solution = range(A.shape[0])
             else:
                 rows_to_check_particular_solution = []
-                for row in range(Qb.shape[0]):
-                    if _is_zero(Qb[row]):
+                for row, expr in exprs_to_check:
+                    if _is_zero(expr):
                         continue
 
                     try:
-                        conditions = conditions.union(SingularityDetection._find_singularity_conditions_in_expression(Qb[row]))
+                        conditions = conditions.union(SingularityDetection._find_singularity_conditions_in_expression(expr))
                     except Exception as e:
                         # keep the conditions that were found so far; fall back on checking the particular solution for this row
                         logging.getLogger(__name__).warning("Could not check the inhomogeneous update term for singularities: " + str(e))
-                        rows_to_check_particular_solution.append(row)
+                        if row not in rows_to_check_particular_solution:
+                            rows_to_check_particular_solution.append(row)
 
             for row in rows_to_check_particular_solution:
                 if _is_zero(b[row]):

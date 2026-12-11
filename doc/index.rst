@@ -170,13 +170,16 @@ The following parameters exist:
      - String appended n times to output variable names to indicate differential order n.
    * - ``propagators_prefix``
      - ``"__P"``
-     - Generated propagator terms are given names of the form ``"<propagators_prefix>__<var_name_1>__<var_name_2>"``, and inhomogeneous update terms are given names of the form ``"<propagators_prefix>__<var_name>__1"``.
+     - Generated propagator terms are given names of the form ``"<propagators_prefix>__<var_name_1>__<var_name_2>"``. Propagators that multiply an inhomogeneous term are given names of the form ``"<propagators_prefix>__<var_name_1>__1__<var_name_2>"``, or, if ``allow_time_dependent_propagators`` is True, inhomogeneous update terms are given names of the form ``"<propagators_prefix>__<var_name>__1"``.
    * - ``forbidden_names``
      - :python:`["oo", "zoo", "nan", "NaN", "__h"]`
      - For each forbidden name: emit an error if a variable or parameter by this name occurs in the input.
    * - ``max_float_to_int_bits``
      - 23
      - Integer-valued floating-point numbers (such as ``2.0``) in expressions are converted to integers (``2``), but only if their magnitude is strictly less than :math:`2^N`, where :math:`N` is the value of this option. Beyond the number of mantissa bits of the floating-point type, not every integer is representable as a float, and large integers might not fit in the integer type of the target platform. The default value of 23 is conservative: it is within the number of mantissa bits of a single-precision float (24) as well as within the range of a signed 32-bit integer. If generating code exclusively for platforms with wider types, a larger value can be chosen, for instance 31 or 32 for signed or unsigned 32-bit integers, respectively, or 53 (``sys.float_info.mant_dig`` on most platforms) for double-precision floats.
+   * - ``allow_time_dependent_propagators``
+     - :python:`False`
+     - If :python:`False`, the propagators of analytic solvers only depend on the parameters and the timestep, so that they only need to be recomputed when one of these changes; the inhomogeneous (constant) terms of the equations, which can contain quantities that change in time (such as external inputs), appear in the update expressions instead. If :python:`True`, the inhomogeneous terms are included in the propagators, which yields fewer propagators and simpler update expressions, but the propagators then also have to be recomputed whenever a quantity in an inhomogeneous term changes. See :ref:`Computing the update expressions`.
 
 
 Input
@@ -418,34 +421,37 @@ ODE-toolbox will return a list of solvers. **Each solver has the following keys:
 In case of a solver without conditions:
 
 - :python:`"update_expressions"`\ : a dictionary that maps each variable symbol (in string form) to a SymPy propagator expression. The interpretation of an entry :python:`"g" : "g * __P__g__g + h * __P__g__h"` is that, at each integration timestep, when the state of the system needs to be updated from the current time :math:`t` to the next step :math:`t + \Delta t`, we assign the new value :python:`"g * __P__g__g + h * __P__g__h"` to the variable :python:`g`. Note that the expression is always evaluated at the old time :math:`t`; this means that when more than one state variable needs to be updated, all of the expressions have to be calculated before updating any of the variables.
-- :python:`propagators`\ : a dictionary that maps each propagator matrix entry to its defining expression; for example :python:`"__P__g__h" : "__h*exp(-__h/tau)"`. For each variable :python:`g` whose update includes a constant (inhomogeneous) term (the entry of :math:`Qb` for that variable; see :ref:`Computing the update expressions`), there is an additional entry :python:`"__P__g__1"`, which is added to the update expression without a multiplying state variable, for example :python:`"g" : "g * __P__g__g + h * __P__g__h + __P__g__1"`. All terms that depend on the timestep are contained in the propagators, so that they only need to be recomputed when the timestep or a parameter changes, and not in each timestep.
+- :python:`propagators`\ : a dictionary that maps each propagator matrix entry to its defining expression; for example :python:`"__P__g__h" : "__h*exp(-__h/tau)"`. All terms that depend on the timestep are contained in the propagators, so that they only need to be recomputed when the timestep or a parameter changes, and not in each timestep. Inhomogeneous (constant) terms in the equations (see :ref:`Computing the update expressions`) are handled as follows:
+
+  - By default (if the ``allow_time_dependent_propagators`` option is :python:`False`), if the update of a variable :python:`g` includes a contribution from the inhomogeneous term :math:`b_h` of the equation for a variable :python:`h` (this can be :python:`g` itself, or another variable that :python:`g` depends on), there is an additional entry :python:`"__P__g__1__h"` (the entry :math:`Q_{gh}`), which appears in the update expression multiplied by :math:`b_h`. For example, for :math:`g' = -g/\tau + I_e + I_{stim}`, the update expression is :python:`"g" : "g * __P__g__g + __P__g__1__g * (I_e + I_stim)"`. The inhomogeneous terms are not part of the propagators, because they can contain quantities that change in time (such as the input :math:`I_{stim}` in the example), which then have to be evaluated in each timestep.
+  - If ``allow_time_dependent_propagators`` is :python:`True`, for each variable :python:`g` whose update includes an inhomogeneous term (the entry of :math:`Qb` for that variable), there is an additional entry :python:`"__P__g__1"`, which is added to the update expression without a multiplying state variable, for example :python:`"g" : "g * __P__g__g + __P__g__1"`. The propagator :python:`"__P__g__1"` then depends on everything that the inhomogeneous terms depend on (in the example: :math:`I_e` and :math:`I_{stim}`), so it has to be recomputed whenever one of these changes.
 
 In some cases, parameter choices of the input can lead to numerical singularities (divisions by zero; see the sections :ref:`Computing the propagator matrix` and :ref:`Computing the update expressions` for more details). In this case, certain propagators and update expressions are only valid under certain conditions. These conditions, and the propagators and update expressions for each condition, are returned as follows:
 
 - :python:`"conditions"`\ : a dictionary that maps conditional expressions (as strings) to a nested dictionary containing the keys :python:`"update_expressions"` and :python:`"propagators"` as described in the previous paragraph. The default solver (in case none of the other conditions hold) is indicated by the key :python:`"default"`\ .
 
-  For example, for the ODE :math:`z' = -(d + p) z / \tau_z + (p - d/2) / \tau_z`, the condition :math:`p=-d` will cause a singularity in the update expression for the state variable :python:`z`, so two separate solvers are returned, one for the condition :math:`p=-d`, and another for the default ("otherwise") condition:
+  For example, for the ODE :math:`z' = -(d + p) z / \tau_z + (p - d/2) / \tau_z`, the condition :math:`d=-p` will cause a singularity in the update expression for the state variable :python:`z`, so two separate solvers are returned, one for the condition :math:`d=-p`, and another for the default ("otherwise") condition:
 
   .. code:: python
 
      {
          "conditions": {
-             "(p == -d)": {
+             "(d == -p)": {
                  "propagators": {
                      "__P__z__z": "1",
-                     "__P__z__1": "-1.5*__h*d/tau_z"
+                     "__P__z__1__z": "__h"
                  },
                  "update_expressions": {
-                     "z": "__P__z__1 + __P__z__z*z"
+                     "z": "3*__P__z__1__z*p/(2*tau_z) + __P__z__z*z"
                  }
              },
              "default": {
                  "propagators": {
                      "__P__z__z": "exp(-__h*(d + p)/tau_z)",
-                     "__P__z__1": "0.5*(d - 2*p + (-d + 2*p)*exp(__h*(d + p)/tau_z))*exp(-__h*(d + p)/tau_z)/(d + p)"
+                     "__P__z__1__z": "tau_z*(exp(__h*(d + p)/tau_z) - 1)*exp(-__h*(d + p)/tau_z)/(d + p)"
                  },
                  "update_expressions": {
-                     "z": "__P__z__1 + __P__z__z*z"
+                     "z": "__P__z__1__z*(-d/(2*tau_z) + p/tau_z) + __P__z__z*z"
                  }
              }
          }
@@ -586,11 +592,43 @@ When :math:`A` is invertible, the integral can be evaluated as
 
    Q = A^{-1}(P - I)
 
-However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and the product :math:`Qb` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_:
+However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and :math:`Q` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_. For any matrix :math:`B` with as many rows as :math:`A`:
+
+.. math::
+   :label: eq-van-loan
+
+   \exp\left(\left[\begin{matrix}A & B\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & QB\\ 0 & I\end{matrix}\right]
+
+This follows from the power series of the matrix exponential: for :math:`k \geq 1`, the top-right block of the :math:`k`-th power of the augmented matrix is :math:`A^{k-1}B`, so that the top-right block of its exponential is :math:`\sum_{k \geq 1} \frac{\Delta t^k}{k!} A^{k-1} B = QB`.
+
+Choosing :math:`B = b` directly yields the product :math:`Qb`. However, :math:`b` can contain quantities that change during simulation, such as an external input current, whereas propagators are typically only computed once (see :ref:`Output`). By default, ODE-toolbox therefore keeps :math:`b` out of the propagators: it chooses for :math:`B` the matrix :math:`E` that contains a unit vector :math:`\mathbf{e}_j` for each :math:`j` for which :math:`b_j \neq 0`, which yields the corresponding columns of :math:`Q`. The entries :math:`Q_{ij}` are returned as propagators (named ``__P__<x_i>__1__<x_j>``), and :math:`b` appears in the update expressions:
 
 .. math::
 
-   \exp\left(\left[\begin{matrix}A & b\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & Qb\\ 0 & 1\end{matrix}\right]
+   x_i \leftarrow \sum_j P_{ij} x_j + \sum_{j:\, b_j \neq 0} Q_{ij} b_j
+
+For example, for the system :math:`x = (V_m, w, \theta)` with
+
+.. math::
+
+   A = \left[\begin{matrix}-1/\tau_m & 0 & 0\\ -\beta/\tau_m & -1/\tau_v & 0\\ 0 & 1 & -1/\tau_v\end{matrix}\right], \qquad b = \left[\begin{matrix}b_V\\ \beta b_V\\ 0\end{matrix}\right], \qquad b_V = \frac{E_L}{\tau_m} + \frac{I_e + I_{stim}}{C_m}
+
+the entries of :math:`b` for :math:`V_m` and :math:`w` are nonzero, so that
+
+.. math::
+
+   E = \left[\begin{matrix}1 & 0\\ 0 & 1\\ 0 & 0\end{matrix}\right]
+
+and the augmented matrix is of size :math:`5 \times 5`. The resulting propagators depend on :math:`\tau_m`, :math:`\tau_v`, :math:`\beta` and :math:`\Delta t`, but not on :math:`I_{stim}`; for instance, the update of :math:`\theta` (which has no inhomogeneous term of its own) is :math:`\theta \leftarrow \ldots + Q_{\theta V_m} b_V + Q_{\theta w} \beta b_V`.
+
+Because :eq:`eq-van-loan` is linear in :math:`B`, and :math:`b = E\,b_E` (where :math:`b_E` contains the nonzero entries of :math:`b`), this is exactly equivalent to choosing :math:`B = b`: :math:`Qb = (QE)\,b_E`. This is an identity, not an approximation. Some points to note:
+
+- The unit vectors cannot be replaced by a single column of ones, i.e. :math:`B = (1, \ldots, 1)^T`, followed by multiplying each row :math:`i` of the result by :math:`b_i`. That would yield :math:`\sum_j Q_{ij} b_i` instead of :math:`\sum_j Q_{ij} b_j`, which is only correct if :math:`Q` is diagonal (that is, if the equations are not coupled). In the example above, :math:`b_\theta = 0`, so that the input would not reach :math:`\theta` at all.
+- Columns :math:`j` for which :math:`b_j = 0` are not computed, as they do not contribute to the update. The augmented matrix has size :math:`N + m` (where :math:`m` is the number of nonzero entries of :math:`b`), rather than :math:`N + 1` for :math:`B = b`, which makes the matrix exponential more expensive to compute when many equations are inhomogeneous. (The exponential is computed separately for each block along the diagonal of :math:`A`, if possible, so :math:`N` and :math:`m` refer to the size of a block.)
+- There can be up to one propagator :math:`Q_{ij}` per pair of variables in a block, rather than one inhomogeneous update term per variable.
+- Singularity detection (see below) checks each :math:`Q_{ij}` separately, as these are evaluated separately at runtime. This can yield more conditions than checking the product :math:`Qb`, namely when a singularity of :math:`Q_{ij}` is cancelled symbolically by a factor in :math:`b_j`. These conditions are needed: as :math:`Q_{ij}` is evaluated on its own, it would evaluate to NaN (and so would the product with :math:`b_j`). For instance, for :math:`z' = -p (a + b) z / \tau + p (a - b/2) / \tau`, :math:`Q_{zz} = \tau (1 - e^{-p (a + b) \Delta t / \tau}) / (p (a + b))` is singular for :math:`p = 0` as well as for :math:`a = -b`, while in :math:`Qb` the factor :math:`p` cancels.
+
+If the ``allow_time_dependent_propagators`` option is set to True, ODE-toolbox instead chooses :math:`B = b`, and returns the entries of :math:`Qb` as propagators (named ``__P__<x_i>__1``). This yields fewer propagators and simpler update expressions, a smaller augmented matrix, and allows factors in :math:`b` to cancel singularities in :math:`Q` (so that fewer conditional solvers may be generated). However, the propagators then depend on everything that :math:`b` depends on, and have to be recomputed whenever one of these quantities changes, for instance in every timestep if :math:`b` contains an external input.
 
 Note that this method assumes that :math:`b` is constant over the timestep :math:`\Delta t`. If :math:`b` depends on parameters or external inputs that change during simulation, the update is exact only if these values remain constant within each timestep (that is, they are updated only at timestep boundaries). Inputs that vary continuously within a timestep (for instance, a sinusoidal or ramping current) are only approximated in this way.
 
@@ -616,7 +654,7 @@ In some cases, elements of :math:`\mathbf{A}` may contain terms that involve a p
 Expression simplification
 -------------------------
 
-ODE-toolbox simplifies expressions in a configurable way. The following expressions are simplified: the inhomogeneous and nonlinear terms of each input equation, the propagator matrix entries and the inhomogeneous update terms of equations that are solved analytically, as well as the update expressions of equations that are solved numerically. How they are simplified is set by the ``simplify_expression`` parameter (see :ref:`Usage`). Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
+ODE-toolbox simplifies expressions in a configurable way. The following expressions are simplified: the inhomogeneous and nonlinear terms of each input equation, the propagators of equations that are solved analytically, as well as the update expressions of equations that are solved numerically. How they are simplified is set by the ``simplify_expression`` parameter (see :ref:`Usage`). Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
 
 - ``expr``: the expression to be simplified;
 - ``sympy``: the SymPy module;

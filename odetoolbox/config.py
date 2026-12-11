@@ -50,7 +50,8 @@ class Config:
                    "forbidden_names",
                    "use_alternative_expM",
                    "max_float_to_int_bits",
-                   "preserve_expressions")
+                   "preserve_expressions",
+                   "allow_time_dependent_propagators")
 
     _default_config = {
         # model options
@@ -69,7 +70,8 @@ class Config:
         "forbidden_names": ["oo", "zoo", "nan", "NaN", "__h"],
         "use_alternative_expM": False,
         "max_float_to_int_bits": 23,
-        "preserve_expressions": False
+        "preserve_expressions": False,
+        "allow_time_dependent_propagators": False
     }
 
     config = copy.deepcopy(_default_config)

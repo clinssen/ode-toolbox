@@ -420,11 +420,13 @@ class TestSingularityCases:
         np.testing.assert_allclose(actual, correct, rtol=1E-7, atol=1E-7, err_msg="for parameters " + str(parameters))
 
     @pytest.mark.parametrize("case", list(CASES.keys()))
-    def test_singularity_cases(self, case: str):
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_singularity_cases(self, case: str, allow_time_dependent_propagators: bool):
+        r"""The inhomogeneous terms in these cases do not contain factors that cancel singularities of :math:`Q`, so the same conditions are expected, regardless of whether :math:`Q` or :math:`Qb` is checked for singularities (see the ``allow_time_dependent_propagators`` option)."""
         dynamics, expected_equalities, parameter_points = self.CASES[case]
 
         indict = {"dynamics": [{"expression": sym + "' = " + rhs, "initial_value": str(iv)} for sym, rhs, iv in dynamics]}
-        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True)
+        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, allow_time_dependent_propagators=allow_time_dependent_propagators)
         assert len(solver_dict) == 1
         solver_dict = solver_dict[0]
         assert solver_dict["solver"] == "analytical"

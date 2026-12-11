@@ -53,6 +53,7 @@ if __name__ == "__main__":
     argparser.add_argument("--propagators-prefix", action="store", default=None, help="Prefix of the names of generated propagator terms. Default: \"__P\"")
     argparser.add_argument("--forbidden-names", action="store", nargs="*", default=None, help="Emit an error if a variable or parameter by one of these names occurs in the input. Default: oo zoo nan NaN __h")
     argparser.add_argument("--max-float-to-int-bits", action="store", type=int, default=None, help="Integer-valued floating-point numbers in expressions are converted to integers only if their magnitude is strictly less than 2^N, where N is the value of this parameter. Default: 23")
+    argparser.add_argument("--allow-time-dependent-propagators", action="store_true", default=None, help="If provided, include the inhomogeneous (constant) terms of the equations in the propagators of analytic solvers. This yields fewer propagators and simpler update expressions, but the propagators then also have to be recomputed whenever a quantity in an inhomogeneous term (such as an external input) changes.")
     argparser.add_argument("--log-level", action="store", default="WARN", help="Sets the logging threshold. Logging messages which are less severe than ``log_level`` will be ignored. Log levels can be provided as an integer or string, for example \"INFO\" (more messages) or \"WARN\" (fewer messages). For a list of valid logging levels, see https://docs.python.org/3/library/logging.html#logging-levels")
     parsed_args = argparser.parse_args()
 
@@ -88,7 +89,8 @@ if __name__ == "__main__":
                                      differential_order_symbol=parsed_args.differential_order_symbol,
                                      propagators_prefix=parsed_args.propagators_prefix,
                                      forbidden_names=parsed_args.forbidden_names,
-                                     max_float_to_int_bits=parsed_args.max_float_to_int_bits)
+                                     max_float_to_int_bits=parsed_args.max_float_to_int_bits,
+                                     allow_time_dependent_propagators=parsed_args.allow_time_dependent_propagators)
     except MalformedInputException as e:
         logging.getLogger(__name__).error("The input JSON file could not be parsed; error: " + e.message)
         sys.exit(1)
