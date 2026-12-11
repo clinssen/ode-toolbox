@@ -30,7 +30,7 @@ import odetoolbox
 
 from odetoolbox.analytic_integrator import AnalyticIntegrator
 from odetoolbox.shapes import Shape
-from odetoolbox.sympy_helpers import SymmetricEq
+from odetoolbox.sympy_helpers import SymmetricEq, _is_zero
 from odetoolbox.system_of_shapes import SystemOfShapes
 
 
@@ -266,12 +266,14 @@ class TestInhomogeneous:
 
         assert len(result) == 1
         assert result[0]["solver"] == "analytical"
-        # the inhomogeneous update term (which depends on the timestep) is returned as a propagator, rather than inline in the update expression
+        # the timestep-dependent factor of the inhomogeneous update term is returned as a propagator, while the inhomogeneous term itself (which could change in time) appears in the update expression
         assert "__h" not in result[0]["update_expressions"]["x"]
-        assert "__P__x__1" in result[0]["update_expressions"]["x"]
-        assert "__h" in result[0]["propagators"]["__P__x__1"]
+        assert "__P__x__1__x" in result[0]["update_expressions"]["x"]
+        assert "a" in [str(sym) for sym in sympy.sympify(result[0]["update_expressions"]["x"]).free_symbols]
+        assert "__h" in result[0]["propagators"]["__P__x__1__x"]
+        assert "a" not in [str(sym) for sym in sympy.sympify(result[0]["propagators"]["__P__x__1__x"]).free_symbols]
         assert "__h" not in result[0]["update_expressions"]["y"]
-        assert "__P__y__1" not in result[0]["propagators"].keys()
+        assert not any(prop_name.startswith("__P__y__1__") for prop_name in result[0]["propagators"].keys())
 
 
 class TestInhomogeneousHigherOrder:
@@ -327,11 +329,11 @@ class TestInhomogeneousHigherOrder:
         solver_dict = _analyse([{"expression": "x'' = c",
                                  "initial_values": {"x": "0.", "x'": "0."}}])
 
-        h, c = sympy.symbols("__h, c", real=True)
-        Qb_x = sympy.sympify(solver_dict["propagators"]["__P__x__1"], locals={"__h": h, "c": c})
-        Qb_x_d = sympy.sympify(solver_dict["propagators"]["__P__x__d__1"], locals={"__h": h, "c": c})
-        assert sympy.simplify(Qb_x - c * h**2 / 2) == 0
-        assert sympy.simplify(Qb_x_d - c * h) == 0
+        h = sympy.Symbol("__h", real=True)
+        Q_x = sympy.sympify(solver_dict["propagators"]["__P__x__1__x__d"], locals={"__h": h})
+        Q_x_d = sympy.sympify(solver_dict["propagators"]["__P__x__d__1__x__d"], locals={"__h": h})
+        assert sympy.simplify(Q_x - h**2 / 2) == 0
+        assert sympy.simplify(Q_x_d - h) == 0
 
         _integrate_and_compare(solver_dict,
                                lambda y, t: [y[1], 3.],
@@ -366,3 +368,77 @@ class TestInhomogeneousHigherOrder:
                                    {"x": 0., "x__d": 0., "V": -1.},
                                    {"tau": tau, "tau_m": tau_m, "I_e": 1.},
                                    t_max=40.)
+
+
+class TestInhomogeneousTimeVaryingInput:
+    r"""
+    The inhomogeneous term :math:`b` can contain symbols that change in time (for instance, an external input current), while propagators are typically computed only once (see the section "Computing the update expressions" in the documentation). Test that :math:`b` does not appear in the propagators, but only in the update expressions.
+    """
+
+    def test_equivalence_with_augmentation_by_b(self):
+        r"""Check that :math:`Qb`, with :math:`Q` computed by augmenting :math:`A` with unit vectors, equals the result of augmenting :math:`A` with :math:`b` itself. The rows of the system are coupled, so that :math:`Q` is not diagonal, and the second row has no inhomogeneous term of its own."""
+        k, g, c, I_stim = sympy.symbols("k, g, c, I_stim", real=True)
+        h = sympy.Symbol("__h", real=True)
+        A = sympy.Matrix([[-k, 0, 0],
+                          [1, -g, 0],
+                          [c, 1, -k]])
+        b = sympy.Matrix([I_stim, 0, c * I_stim + 1])
+
+        P, Q = SystemOfShapes._exponentiate_block(A, b, sympy.exp)
+
+        assert I_stim not in P.free_symbols | Q.free_symbols
+        assert all(_is_zero(Q[row, 1]) for row in range(3)), "columns of Q for which b is zero should be zero"
+
+        augmented_P = sympy.exp(A.row_join(b).col_join(sympy.zeros(1, 4)) * h)
+        for row in range(3):
+            assert sympy.simplify(P[row, :] - augmented_P[row, :3]) == sympy.zeros(1, 3)
+            assert sympy.simplify((Q * b)[row] - augmented_P[row, 3]) == 0
+
+    def test_input_changing_between_timesteps(self):
+        r"""Integrate :math:`y' = -y / \tau_y + I_{stim},\; x' = -x / \tau_x + y` with an input :math:`I_{stim}` that is piecewise constant (changing at timestep boundaries), evaluating the propagators only once, and compare to a numerical reference. :math:`I_{stim}` is not given as a parameter, but :math:`x` (which has no inhomogeneous term of its own) is driven by it through :math:`y`."""
+        indict = {"dynamics": [{"expression": "y' = -y / tau_y + I_stim",
+                                "initial_value": "0"},
+                               {"expression": "x' = -x / tau_x + y",
+                                "initial_value": "0"}]}
+        result = odetoolbox.analysis(indict, disable_stiffness_check=True, disable_singularity_detection=True, disable_cse=True)    # without CSE, so that the propagators can be evaluated directly
+        assert len(result) == 1
+        solver_dict = result[0]
+        assert solver_dict["solver"] == "analytical"
+
+        for prop_name, prop_expr in solver_dict["propagators"].items():
+            assert "I_stim" not in [str(sym) for sym in sympy.sympify(prop_expr).free_symbols], "propagator " + prop_name + " depends on the input"
+
+        parameters = {"tau_x": 3., "tau_y": 7.}
+        dt = .1
+        n_steps = 200
+        I_stim_values = np.where(np.arange(n_steps) < n_steps // 2, 2., -1.)
+
+        # evaluate the propagators only once
+        h = sympy.Symbol("__h", real=True)
+        param_syms = {name: sympy.Symbol(name, real=True) for name in parameters.keys()}
+        propagator_values = {sympy.Symbol(prop_name, real=True): float(sympy.sympify(prop_expr, locals=dict(param_syms, __h=h)).subs({h: dt}).subs({param_syms[name]: val for name, val in parameters.items()}))
+                             for prop_name, prop_expr in solver_dict["propagators"].items()}
+
+        state_syms = {name: sympy.Symbol(name, real=True) for name in solver_dict["state_variables"]}
+        I_stim_sym = sympy.Symbol("I_stim", real=True)
+        update_funcs = {}
+        for name, expr in solver_dict["update_expressions"].items():
+            expr = sympy.sympify(expr, locals=dict(param_syms, **state_syms, **{str(sym): sym for sym in propagator_values.keys()}, I_stim=I_stim_sym)).subs(propagator_values).subs({param_syms[name]: val for name, val in parameters.items()})
+            update_funcs[name] = sympy.lambdify([state_syms["x"], state_syms["y"], I_stim_sym], expr)
+
+        state = {"x": 0., "y": 0.}
+        actual = []
+        for step in range(n_steps):
+            state = {name: float(update_funcs[name](state["x"], state["y"], I_stim_values[step])) for name in state.keys()}
+            actual.append([state["x"], state["y"]])
+
+        # reference: integrate each timestep separately with scipy, using the input value for that timestep
+        y_ref = [0., 0.]
+        correct = []
+        for step in range(n_steps):
+            def flow(y, t, I_stim=I_stim_values[step]):
+                return [-y[0] / parameters["tau_x"] + y[1], -y[1] / parameters["tau_y"] + I_stim]
+            y_ref = scipy.integrate.odeint(flow, y_ref, [0., dt], rtol=1E-12, atol=1E-12)[-1]
+            correct.append(list(y_ref))
+
+        np.testing.assert_allclose(np.array(actual), np.array(correct), rtol=1E-7, atol=1E-9)

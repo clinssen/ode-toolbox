@@ -61,7 +61,7 @@ class Config:
         "integration_accuracy_rel": 1E-6,
         "random_seed": 123,
         # API options
-        "simplify_expression": "collect_parameters(sympy.simplify(expr))",
+        "simplify_expression": "sympy.simplify(expr)",
         "expression_simplification_threshold": 2500,
         "output_timestep_symbol": "__h",
         "differential_order_symbol": "__d",

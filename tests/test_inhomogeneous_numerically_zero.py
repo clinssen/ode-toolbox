@@ -46,7 +46,8 @@ class TestInhomogeneousNumericallyZero:
         assert len(solver_dict) == 1
         solver_dict = solver_dict[0]
         assert solver_dict["solver"].startswith("analytic")
-        assert len(solver_dict["conditions"].keys()) == 2, "There should be exactly two conditions: default, and late_ltp_check == -late_ltd_check"
+        # the propagator that multiplies the inhomogeneous term, ``__P__z__1__z``, is singular for p == 0 as well as for late_ltp_check == -late_ltd_check (in the inhomogeneous update term, the factor p cancels, but the propagator is evaluated separately)
+        assert len(solver_dict["conditions"].keys()) == 3, "There should be exactly three conditions: default, late_ltp_check == -late_ltd_check, and p == 0"
         print(solver_dict)
 
         solver_dict["parameters"] = {}

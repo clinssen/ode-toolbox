@@ -43,7 +43,6 @@ def test_expression_simplification():
     """
     opts = [(True, "sympy.simplify(expr)"),
             (False, "sympy.simplify(expr)"),
-            (True, "collect_parameters(sympy.simplify(expr))"),
             (True, "sympy.logcombine(sympy.powsimp(sympy.expand(expr)))")]
     ts = {}
     for preserve_expressions, simplify_expression in opts:

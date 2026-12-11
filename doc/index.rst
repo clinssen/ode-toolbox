@@ -151,8 +151,8 @@ The following parameters exist:
      - :python:`False`
      - By default, common subexpression elimination (CSE) is applied to the analytical and numerical solvers' expressions: ODE-toolbox then returns a set of auxiliary "helper" expressions (under the ``"cse"`` key) that are each computed once and reused, rather than being recomputed inline every time they occur. Set to True to disable CSE, so that all expressions are returned in full. CSE can be combined with ``preserve_expressions``: preserved expressions are excluded from CSE and returned unchanged.
    * - ``simplify_expression``
-     - :python:`"collect_parameters(sympy.simplify(expr))"`
-     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"``. The function :python:`collect_parameters(e)` groups the terms of ``e`` that share a parameter as a factor (see :ref:`Input`); it only has an effect on the update expressions of equations that are solved numerically, and returns its argument unchanged everywhere else. See :ref:`Expression simplification` for details. The effect of different choices on the cost of the generated expressions can be compared with the script ``extras/cse_score_plot.py`` (see :ref:`CSE benchmark scripts`).
+     - :python:`"sympy.simplify(expr)"`
+     - For all expressions ``expr`` that are rewritten internally: the contents of this parameter string are evaluated with ``eval()`` in Python to obtain the final output expression. Override for custom expression simplification steps. Example: ``"sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"``. See :ref:`Expression simplification` for details. The effect of different choices on the cost of the generated expressions can be compared with the script ``extras/cse_score_plot.py`` (see :ref:`CSE benchmark scripts`).
    * - ``expression_simplification_threshold``
      - 2500
      - ``simplify_expression`` is not applied to expressions whose string representation is longer than this number of characters. See :ref:`Expression simplification`.
@@ -164,7 +164,7 @@ The following parameters exist:
      - String appended n times to output variable names to indicate differential order n.
    * - ``propagators_prefix``
      - ``"__P"``
-     - Generated propagator terms are given names of the form ``"<propagators_prefix>__<var_name_1>__<var_name_2>"``, and inhomogeneous update terms are given names of the form ``"<propagators_prefix>__<var_name>__1"``.
+     - Generated propagator terms are given names of the form ``"<propagators_prefix>__<var_name_1>__<var_name_2>"``, and propagators that multiply an inhomogeneous term are given names of the form ``"<propagators_prefix>__<var_name_1>__1__<var_name_2>"``.
    * - ``forbidden_names``
      - :python:`["oo", "zoo", "nan", "NaN", "__h"]`
      - For each forbidden name: emit an error if a variable or parameter by this name occurs in the input.
@@ -180,7 +180,7 @@ The JSON input dictionary that is passed to ODE-toolbox contains :ref:`dynamics 
 
 All expressions are parsed as SymPy expressions, and subsequently simplified through :python:`sympy.simplify()`. There are several predefined symbols, such as :python:`e` and :python:`E` for Euler's number, trigonometric functions, etc. :python:`t` is assumed to represent time. The list of predefined symbols is defined in `sympy_helpers.py <https://github.com/nest/ode-toolbox/blob/main/odetoolbox/sympy_helpers.py>`_, as the module-level variable :python:`sympy_globals`. Variable names should be chosen such that they do not conflict with the predefined symbols.
 
-For equations that are solved numerically, by default, after simplification, the terms of each right-hand side that share a parameter as a factor are grouped together using :python:`sympy.collect()`. This step is part of the default value of the ``simplify_expression`` parameter (see :ref:`Usage`), through the function :python:`collect_parameters()`; if you override ``simplify_expression``, wrap your expression in :python:`collect_parameters(...)` to keep this behaviour. :python:`collect()` is greedy: terms that have been grouped under one symbol are no longer available to the symbols that come after it, so the order in which the symbols are collected determines how far the expression is factored. ODE-toolbox collects the symbols that can group the most terms first, breaking ties by name, so that the output does not depend on the order in which Python iterates over the symbols. For example, if the equation
+For equations that are solved numerically, after simplification (see the ``simplify_expression`` parameter under :ref:`Usage`), the terms of each right-hand side that share a parameter as a factor are grouped together using :python:`sympy.collect()`. :python:`collect()` is greedy: terms that have been grouped under one symbol are no longer available to the symbols that come after it, so the order in which the symbols are collected determines how far the expression is factored. ODE-toolbox collects the symbols that can group the most terms first, breaking ties by name, so that the output does not depend on the order in which Python iterates over the symbols. For example, if the equation
 
 .. code-block:: text
 
@@ -414,34 +414,34 @@ ODE-toolbox will return a list of solvers. **Each solver has the following keys:
 In case of a solver without conditions:
 
 - :python:`"update_expressions"`\ : a dictionary that maps each variable symbol (in string form) to a SymPy propagator expression. The interpretation of an entry :python:`"g" : "g * __P__g__g + h * __P__g__h"` is that, at each integration timestep, when the state of the system needs to be updated from the current time :math:`t` to the next step :math:`t + \Delta t`, we assign the new value :python:`"g * __P__g__g + h * __P__g__h"` to the variable :python:`g`. Note that the expression is always evaluated at the old time :math:`t`; this means that when more than one state variable needs to be updated, all of the expressions have to be calculated before updating any of the variables.
-- :python:`propagators`\ : a dictionary that maps each propagator matrix entry to its defining expression; for example :python:`"__P__g__h" : "__h*exp(-__h/tau)"`. For each variable :python:`g` whose update includes a constant (inhomogeneous) term (the entry of :math:`Qb` for that variable; see :ref:`Computing the update expressions`), there is an additional entry :python:`"__P__g__1"`, which is added to the update expression without a multiplying state variable, for example :python:`"g" : "g * __P__g__g + h * __P__g__h + __P__g__1"`. All terms that depend on the timestep are contained in the propagators, so that they only need to be recomputed when the timestep or a parameter changes, and not in each timestep.
+- :python:`propagators`\ : a dictionary that maps each propagator matrix entry to its defining expression; for example :python:`"__P__g__h" : "__h*exp(-__h/tau)"`. If the update of a variable :python:`g` includes a contribution from the inhomogeneous (constant) term :math:`b_h` of the equation for a variable :python:`h` (this can be :python:`g` itself, or another variable that :python:`g` depends on; see :ref:`Computing the update expressions`), there is an additional entry :python:`"__P__g__1__h"` (the entry :math:`Q_{gh}`), which appears in the update expression multiplied by :math:`b_h`. For example, for :math:`g' = -g/\tau + I_e + I_{stim}`, the update expression is :python:`"g" : "g * __P__g__g + __P__g__1__g * (I_e + I_stim)"`. All terms that depend on the timestep are contained in the propagators, which depend only on the parameters and the timestep, so that they only need to be recomputed when the timestep or a parameter changes, and not in each timestep. The inhomogeneous terms are not part of the propagators, but appear in the update expressions, because they can contain quantities that change in time (such as the input :math:`I_{stim}` in the example), which then have to be evaluated in each timestep.
 
 In some cases, parameter choices of the input can lead to numerical singularities (divisions by zero; see the sections :ref:`Computing the propagator matrix` and :ref:`Computing the update expressions` for more details). In this case, certain propagators and update expressions are only valid under certain conditions. These conditions, and the propagators and update expressions for each condition, are returned as follows:
 
 - :python:`"conditions"`\ : a dictionary that maps conditional expressions (as strings) to a nested dictionary containing the keys :python:`"update_expressions"` and :python:`"propagators"` as described in the previous paragraph. The default solver (in case none of the other conditions hold) is indicated by the key :python:`"default"`\ .
 
-  For example, for the ODE :math:`z' = -(d + p) z / \tau_z + (p - d/2) / \tau_z`, the condition :math:`p=-d` will cause a singularity in the update expression for the state variable :python:`z`, so two separate solvers are returned, one for the condition :math:`p=-d`, and another for the default ("otherwise") condition:
+  For example, for the ODE :math:`z' = -(d + p) z / \tau_z + (p - d/2) / \tau_z`, the condition :math:`d=-p` will cause a singularity in the update expression for the state variable :python:`z`, so two separate solvers are returned, one for the condition :math:`d=-p`, and another for the default ("otherwise") condition:
 
   .. code:: python
 
      {
          "conditions": {
-             "(p == -d)": {
+             "(d == -p)": {
                  "propagators": {
                      "__P__z__z": "1",
-                     "__P__z__1": "-1.5*__h*d/tau_z"
+                     "__P__z__1__z": "__h"
                  },
                  "update_expressions": {
-                     "z": "__P__z__1 + __P__z__z*z"
+                     "z": "3*__P__z__1__z*p/(2*tau_z) + __P__z__z*z"
                  }
              },
              "default": {
                  "propagators": {
                      "__P__z__z": "exp(-__h*(d + p)/tau_z)",
-                     "__P__z__1": "0.5*(d - 2*p + (-d + 2*p)*exp(__h*(d + p)/tau_z))*exp(-__h*(d + p)/tau_z)/(d + p)"
+                     "__P__z__1__z": "tau_z*(exp(__h*(d + p)/tau_z) - 1)*exp(-__h*(d + p)/tau_z)/(d + p)"
                  },
                  "update_expressions": {
-                     "z": "__P__z__1 + __P__z__z*z"
+                     "z": "__P__z__1__z*(-d/(2*tau_z) + p/tau_z) + __P__z__z*z"
                  }
              }
          }
@@ -582,11 +582,27 @@ When :math:`A` is invertible, the integral can be evaluated as
 
    Q = A^{-1}(P - I)
 
-However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and the product :math:`Qb` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_:
+However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and :math:`Q` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_. For any matrix :math:`B` with as many rows as :math:`A`:
+
+.. math::
+   :label: eq-van-loan
+
+   \exp\left(\left[\begin{matrix}A & B\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & QB\\ 0 & I\end{matrix}\right]
+
+This follows from the power series of the matrix exponential: for :math:`k \geq 1`, the top-right block of the :math:`k`-th power of the augmented matrix is :math:`A^{k-1}B`, so that the top-right block of its exponential is :math:`\sum_{k \geq 1} \frac{\Delta t^k}{k!} A^{k-1} B = QB`.
+
+Choosing :math:`B = b` would directly yield the product :math:`Qb`. However, :math:`b` can contain quantities that change during simulation, such as an external input current, whereas propagators are typically only computed once (see :ref:`Output`). ODE-toolbox therefore keeps :math:`b` out of the propagators: it chooses for :math:`B` the matrix :math:`E` that contains a unit vector :math:`\mathbf{e}_j` for each :math:`j` for which :math:`b_j \neq 0`, which yields the corresponding columns of :math:`Q`. The entries :math:`Q_{ij}` are returned as propagators (named ``__P__<x_i>__1__<x_j>``), and :math:`b` appears in the update expressions:
 
 .. math::
 
-   \exp\left(\left[\begin{matrix}A & b\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & Qb\\ 0 & 1\end{matrix}\right]
+   x_i \leftarrow \sum_j P_{ij} x_j + \sum_{j:\, b_j \neq 0} Q_{ij} b_j
+
+Because :eq:`eq-van-loan` is linear in :math:`B`, and :math:`b = E\,b_E` (where :math:`b_E` contains the nonzero entries of :math:`b`), this is exactly equivalent to choosing :math:`B = b`: :math:`Qb = (QE)\,b_E`. This is an identity, not an approximation. Some points to note:
+
+- The unit vectors cannot be replaced by a single column of ones, i.e. :math:`B = (1, \ldots, 1)^T`, followed by multiplying each row :math:`i` of the result by :math:`b_i`. That would yield :math:`\sum_j Q_{ij} b_i` instead of :math:`\sum_j Q_{ij} b_j`, which is only correct if :math:`Q` is diagonal (that is, if the equations are not coupled). For instance, for :math:`y' = -y/\tau_y + I,\; x' = -x/\tau_x + y`, we have :math:`b_x = 0`, but the update of :math:`x` contains the term :math:`Q_{xy} I \neq 0`, because the input enters :math:`x` via :math:`y`.
+- Columns :math:`j` for which :math:`b_j = 0` are not computed, as they do not contribute to the update. The augmented matrix has size :math:`N + m` (where :math:`m` is the number of nonzero entries of :math:`b`), rather than :math:`N + 1` for :math:`B = b`, which makes the matrix exponential more expensive to compute when many equations are inhomogeneous. (The exponential is computed separately for each block along the diagonal of :math:`A`, if possible, so :math:`N` and :math:`m` refer to the size of a block.)
+- There can be up to one propagator :math:`Q_{ij}` per pair of variables in a block, rather than one inhomogeneous update term per variable.
+- Singularity detection (see below) checks each :math:`Q_{ij}` separately, as these are evaluated separately at runtime. This can yield more conditions than checking the product :math:`Qb`, namely when a singularity of :math:`Q_{ij}` is cancelled symbolically by a factor in :math:`b_j`. These conditions are needed: as :math:`Q_{ij}` is evaluated on its own, it would evaluate to NaN (and so would the product with :math:`b_j`). For instance, for :math:`z' = -p (a + b) z / \tau + p (a - b/2) / \tau`, :math:`Q_{zz} = \tau (1 - e^{-p (a + b) \Delta t / \tau}) / (p (a + b))` is singular for :math:`p = 0` as well as for :math:`a = -b`, while in :math:`Qb` the factor :math:`p` cancels.
 
 Note that this method assumes that :math:`b` is constant over the timestep :math:`\Delta t`. If :math:`b` depends on parameters or external inputs that change during simulation, the update is exact only if these values remain constant within each timestep (that is, they are updated only at timestep boundaries). Inputs that vary continuously within a timestep (for instance, a sinusoidal or ramping current) are only approximated in this way.
 
@@ -612,17 +628,16 @@ In some cases, elements of :math:`\mathbf{A}` may contain terms that involve a p
 Expression simplification
 -------------------------
 
-ODE-toolbox simplifies expressions in a configurable way. The following expressions are simplified: the inhomogeneous and nonlinear terms of each input equation, the propagator matrix entries and the inhomogeneous update terms of equations that are solved analytically, as well as the update expressions of equations that are solved numerically. How they are simplified is set by the ``simplify_expression`` parameter (see :ref:`Usage`). Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
+ODE-toolbox simplifies expressions in a configurable way. The following expressions are simplified: the inhomogeneous and nonlinear terms of each input equation, the propagators (the entries of :math:`P` and :math:`Q`) of equations that are solved analytically, as well as the update expressions of equations that are solved numerically. How they are simplified is set by the ``simplify_expression`` parameter (see :ref:`Usage`). Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
 
 - ``expr``: the expression to be simplified;
-- ``sympy``: the SymPy module;
-- ``collect_parameters(expr)``: groups the terms of ``expr`` that share a parameter as a factor.
+- ``sympy``: the SymPy module.
 
-The default value is :python:`"collect_parameters(sympy.simplify(expr))"`. As :python:`sympy.simplify()` tries out many different strategies, it can be very slow, especially for large expressions. Faster alternatives are to combine cheaper, more specific SymPy functions, for example:
+The default value is :python:`"sympy.simplify(expr)"`. As :python:`sympy.simplify()` tries out many different strategies, it can be very slow, especially for large expressions. Faster alternatives are to combine cheaper, more specific SymPy functions, for example:
 
 .. code:: python
 
-    ..., simplify_expression="collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"
+    ..., simplify_expression="sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"
 
 or to switch simplification off altogether, using :python:`simplify_expression="expr"`. As long as ``simplify_expression`` returns a mathematically equivalent expression, the returned solvers remain correct, but the expressions in them can be longer and more expensive to evaluate during simulation. If evaluating ``simplify_expression`` raises an exception, ODE-toolbox prints the error and exits.
 
