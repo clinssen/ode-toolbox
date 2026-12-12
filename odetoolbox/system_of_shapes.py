@@ -270,22 +270,31 @@ class SystemOfShapes:
     @staticmethod
     def _exponentiate_block(A: sympy.Matrix, b: sympy.Matrix, expM) -> Tuple[sympy.Matrix, sympy.Matrix]:
         r"""
-        Compute the propagator matrix :math:`P = \exp(A h)` and the matrix :math:`Q = \int_0^h \exp(A s)\,ds` (such that the inhomogeneous update term is :math:`Qb`) for a single (square) block :math:`A` with inhomogeneous term :math:`b`, using the Van Loan method:
+        Compute the propagator matrix :math:`P = \exp(A h)` for a single (square) block :math:`A` with inhomogeneous term :math:`b`, together with the matrix :math:`Q = \int_0^h \exp(A s)\,ds` (if the ``allow_time_dependent_propagators`` option is False; the default) or the inhomogeneous update term :math:`Qb` (if it is True), using the Van Loan method. For any matrix :math:`B` with as many rows as :math:`A`:
 
         .. math::
 
-           \exp\left(\left[\begin{matrix}A & E\\ 0 & 0\end{matrix}\right] h\right) = \left[\begin{matrix}P & QE\\ 0 & I\end{matrix}\right]
+           \exp\left(\left[\begin{matrix}A & B\\ 0 & 0\end{matrix}\right] h\right) = \left[\begin{matrix}P & QB\\ 0 & I\end{matrix}\right]
 
-        Here, :math:`E` contains one column :math:`\mathbf{e}_j` (the :math:`j`-th unit vector) for each :math:`j` with :math:`b_j \neq 0`, so that :math:`QE` contains the corresponding columns of :math:`Q`. The returned :math:`Q` is a square matrix of the same size as :math:`A`, in which the columns :math:`j` for which :math:`b_j = 0` are zero (as they do not contribute to :math:`Qb`).
+        If ``allow_time_dependent_propagators`` is False, :math:`B = E` is chosen, where :math:`E` contains one column :math:`\mathbf{e}_j` (the :math:`j`-th unit vector) for each :math:`j` with :math:`b_j \neq 0`, so that :math:`QE` contains the corresponding columns of :math:`Q`. The returned :math:`Q` is a square matrix of the same size as :math:`A`, in which the columns :math:`j` for which :math:`b_j = 0` are zero (as they do not contribute to :math:`Qb`). :math:`P` and :math:`Q` then only depend on :math:`A` and :math:`h`, and not on :math:`b`, which can contain quantities that change in time (such as external inputs).
 
-        :math:`b` itself is not included in the augmented matrix, so that :math:`P` and :math:`Q` only depend on :math:`A` and :math:`h`. :math:`b` can contain symbols that change in time (such as external inputs), while propagators are typically only computed once (see the section "Computing the update expressions" in the documentation).
+        If ``allow_time_dependent_propagators`` is True, :math:`B = b` is chosen, and the column vector :math:`Qb` is returned.
 
-        If :math:`b = 0`, the augmentation is skipped and :math:`Q = 0`.
+        If :math:`b = 0`, the augmentation is skipped and :math:`Q = 0` (or :math:`Qb = 0`).
         """
         N = A.rows
         h = sympy.Symbol(Config().output_timestep_symbol, real=True)
-        Q = sympy.zeros(N, N)
 
+        if Config().allow_time_dependent_propagators:
+            if all(_is_zero(b_i) for b_i in b):
+                return _custom_simplify_expr(expM(A * h)), sympy.zeros(N, 1)
+
+            augmented_A = A.row_join(b).col_join(sympy.zeros(1, N + 1))
+            augmented_P = _custom_simplify_expr(expM(augmented_A * h))
+
+            return augmented_P[:N, :N], augmented_P[:N, N]
+
+        Q = sympy.zeros(N, N)
         nonzero_b_idx = [j for j in range(N) if not _is_zero(b[j])]
         if not nonzero_b_idx:
             return _custom_simplify_expr(expM(A * h)), Q
@@ -305,7 +314,7 @@ class SystemOfShapes:
 
     def _generate_propagator_matrix(self, A: sympy.Matrix, b: sympy.Matrix, use_alternative_expM: bool = False) -> Tuple[sympy.Matrix, sympy.Matrix]:
         r"""
-        Generate the propagator matrix :math:`P` and the matrix :math:`Q` (such that the inhomogeneous update term is :math:`Qb`) by matrix exponentiation (see :py:meth:`_exponentiate_block`).
+        Generate the propagator matrix :math:`P`, and the matrix :math:`Q` or the inhomogeneous update term :math:`Qb` (depending on the ``allow_time_dependent_propagators`` option), by matrix exponentiation (see :py:meth:`_exponentiate_block`).
 
         If possible, :math:`A` is decomposed into blocks along its diagonal, and each block is augmented according to its own part of :math:`b` and exponentiated separately. (Augmenting the full matrix before decomposing would connect all blocks that have a nonzero inhomogeneous term, and prevent the decomposition.)
         """
@@ -327,7 +336,10 @@ class SystemOfShapes:
                 Q_blocks.append(Q_block)
 
             P = sympy.diag(*P_blocks)
-            Q = sympy.diag(*Q_blocks)
+            if Config().allow_time_dependent_propagators:
+                Q = sympy.Matrix.vstack(*Q_blocks)    # column vector Qb
+            else:
+                Q = sympy.diag(*Q_blocks)
         except GetBlockDiagonalException:
             # naive: calculate propagators in one step -- can be quite slow if
             # ``A`` is a large matrix
@@ -444,7 +456,10 @@ class SystemOfShapes:
 
             inhomogeneous_conditions = set()
             try:
-                inhomogeneous_conditions = SingularityDetection.find_inhomogeneous_singularities(self.A_, self.b_, Q)
+                if Config().allow_time_dependent_propagators:
+                    inhomogeneous_conditions = SingularityDetection.find_inhomogeneous_singularities(self.A_, self.b_, Qb=Q)
+                else:
+                    inhomogeneous_conditions = SingularityDetection.find_inhomogeneous_singularities(self.A_, self.b_, Q=Q)
             except SingularityDetectionException:
                 logging.getLogger(__name__).warning("Could not check the inhomogeneous update terms for singularities.")
 
@@ -516,11 +531,16 @@ class SystemOfShapes:
 
     def generate_solver_dict_based_on_propagator_matrix_(self, P: sympy.Matrix, Q: sympy.Matrix):
         r"""
-        Generate the solver dictionary from the propagator matrix :math:`P` and the matrix :math:`Q`, such that the inhomogeneous update term is :math:`Qb` (see :py:meth:`_exponentiate_block`).
+        Generate the solver dictionary from the propagator matrix :math:`P`, and the matrix :math:`Q` or the inhomogeneous update term :math:`Qb` (see :py:meth:`_exponentiate_block`).
 
-        A propagator symbol is generated for each nonzero entry of :math:`P` (named ``__P__{row}__{col}``) and for each nonzero entry of :math:`Q` for which :math:`b_{col} \neq 0` (named ``__P__{row}__1__{col}``; as variable names cannot start with a digit, the suffix ``__1__{col}`` cannot be a state variable name). The update expressions are linear combinations of these symbols, so that all the terms that depend on the timestep (and that contain calls to ``exp()``) are computed only once, together with the other propagators, rather than in each timestep.
+        A propagator symbol is generated for each nonzero entry of :math:`P` (named ``__P__{row}__{col}``). The update expressions are linear combinations of these symbols, so that all the terms that depend on the timestep (and that contain calls to ``exp()``) are computed only once, together with the other propagators, rather than in each timestep.
 
-        The entries of :math:`b` are not included in the propagators, but appear in the update expressions, as factors that multiply the propagators ``__P__{row}__1__{col}``. This is because :math:`b` can contain symbols that change in time (such as external inputs), which have to be evaluated in each timestep.
+        For the inhomogeneous part of the update:
+
+        - if the ``allow_time_dependent_propagators`` option is False (the default), ``Q`` is the square matrix :math:`Q`, and a propagator symbol is generated for each nonzero entry of :math:`Q` for which :math:`b_{col} \neq 0` (named ``__P__{row}__1__{col}``), which is multiplied by :math:`b_{col}` in the update expression. The propagators then do not depend on :math:`b`, which can contain quantities that change in time (such as external inputs) and is evaluated as part of the update expression in each timestep.
+        - if ``allow_time_dependent_propagators`` is True, ``Q`` is the column vector :math:`Qb`, and a propagator symbol is generated for each of its nonzero entries (named ``__P__{row}__1``). The propagators then depend on everything that :math:`b` depends on.
+
+        As variable names cannot start with a digit, the suffixes ``__1`` and ``__1__{col}`` cannot be a state variable name.
         """
 
         #
@@ -541,15 +561,22 @@ class SystemOfShapes:
                     P_expr[sym_str] = P[row, col]
                     update_expr_terms.append(sym_str + " * " + str(self.x_[col]))
 
-            for col in range(Q.shape[1]):
-                if not _is_zero(Q[row, col]) and not _is_zero(self.b_[col]):
-                    # inhomogeneous update term: the contribution of the inhomogeneous term of ``self.x_[col]`` to the update of ``self.x_[row]``
-                    sym_str = Config().propagators_prefix + "__{}__1__{}".format(str(self.x_[row]), str(self.x_[col]))
-                    assert sym_str not in P_expr.keys(), "Propagator name \"" + sym_str + "\" is not unique"
-                    P_expr[sym_str] = Q[row, col]
-                    update_expr_terms.append(sym_str + " * (" + str(self.b_[col]) + ")")
+            if Config().allow_time_dependent_propagators:
+                if not _is_zero(Q[row]):
+                    # inhomogeneous update term
+                    sym_str = Config().propagators_prefix + "__{}__1".format(str(self.x_[row]))
+                    P_expr[sym_str] = Q[row]
+                    update_expr_terms.append(sym_str)
+            else:
+                for col in range(Q.shape[1]):
+                    if not _is_zero(Q[row, col]) and not _is_zero(self.b_[col]):
+                        # the contribution of the inhomogeneous term of ``self.x_[col]`` to the update of ``self.x_[row]``
+                        sym_str = Config().propagators_prefix + "__{}__1__{}".format(str(self.x_[row]), str(self.x_[col]))
+                        assert sym_str not in P_expr.keys(), "Propagator name \"" + sym_str + "\" is not unique"
+                        P_expr[sym_str] = Q[row, col]
+                        update_expr_terms.append(sym_str + " * (" + str(self.b_[col]) + ")")
 
-            # the update expression is a sum of distinct propagator symbols (each multiplied by a state variable or an inhomogeneous term), so there is nothing to simplify
+            # the update expression is a sum of distinct propagator symbols (each optionally multiplied by a state variable or an inhomogeneous term), so there is nothing to simplify
             update_expr[str(self.x_[row])] = " + ".join(update_expr_terms) if update_expr_terms else "0"
             update_expr[str(self.x_[row])] = _sympy_floats_to_ints(_sympy_parse_real(update_expr[str(self.x_[row])], global_dict=sympy_globals))
 

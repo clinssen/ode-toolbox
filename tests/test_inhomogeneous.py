@@ -29,6 +29,7 @@ import sympy
 import odetoolbox
 
 from odetoolbox.analytic_integrator import AnalyticIntegrator
+from odetoolbox.config import Config
 from odetoolbox.shapes import Shape
 from odetoolbox.sympy_helpers import SymmetricEq, _is_zero
 from odetoolbox.system_of_shapes import SystemOfShapes
@@ -53,9 +54,9 @@ def _integrate_and_compare(solver_dict, flow: Callable[[List[float], float], Lis
     np.testing.assert_allclose(actual, correct, rtol=1E-7, atol=1E-7, err_msg="for parameters " + str(parameters))
 
 
-def _analyse(dynamics) -> Dict:
+def _analyse(dynamics, allow_time_dependent_propagators: bool = False) -> Dict:
     r"""Run ODE-toolbox on the given dynamics, and check that a single analytic solver is returned."""
-    result = odetoolbox.analysis({"dynamics": dynamics}, disable_stiffness_check=True)
+    result = odetoolbox.analysis({"dynamics": dynamics}, disable_stiffness_check=True, allow_time_dependent_propagators=allow_time_dependent_propagators)
     assert len(result) == 1
     assert result[0]["solver"] == "analytical"
 
@@ -275,6 +276,25 @@ class TestInhomogeneous:
         assert "__h" not in result[0]["update_expressions"]["y"]
         assert not any(prop_name.startswith("__P__y__1__") for prop_name in result[0]["propagators"].keys())
 
+    def test_inhomogeneous_solver_combined_system_time_dependent_propagators(self):
+        r"""test propagators generation for combined homogeneous/inhomogeneous ODEs, with the inhomogeneous update term contained in the propagators (``allow_time_dependent_propagators=True``)"""
+        indict = {"dynamics": [{"expression": "x' = a * 0.001",
+                                "initial_value": "0.3"},
+                               {"expression": "y' = -y / b",
+                                "initial_value": "0"}]}
+
+        result = odetoolbox.analysis(indict, log_level="DEBUG", allow_time_dependent_propagators=True)
+
+        assert len(result) == 1
+        assert result[0]["solver"] == "analytical"
+        # the inhomogeneous update term (which depends on the timestep) is returned as a propagator, rather than inline in the update expression
+        assert "__h" not in result[0]["update_expressions"]["x"]
+        assert "__P__x__1" in result[0]["update_expressions"]["x"]
+        assert "__h" in result[0]["propagators"]["__P__x__1"]
+        assert "a" in [str(sym) for sym in sympy.sympify(result[0]["propagators"]["__P__x__1"]).free_symbols]
+        assert "__h" not in result[0]["update_expressions"]["y"]
+        assert "__P__y__1" not in result[0]["propagators"].keys()
+
 
 class TestInhomogeneousHigherOrder:
     r"""
@@ -284,7 +304,8 @@ class TestInhomogeneousHigherOrder:
     """
 
     @pytest.mark.parametrize("formulation", ["second_order", "first_order_system"])
-    def test_critically_damped(self, formulation: str):
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_critically_damped(self, formulation: str, allow_time_dependent_propagators: bool):
         r"""Test :math:`x'' = -x / \tau^2 - 2 x' / \tau + I_e`, given either as a single second-order ODE, or as an equivalent system of two first-order ODEs."""
         if formulation == "second_order":
             dynamics = [{"expression": "x'' = -x / tau**2 - 2 * x' / tau + I_e",
@@ -297,7 +318,7 @@ class TestInhomogeneousHigherOrder:
                          "initial_value": "10."}]
             derivative_name = "y"
 
-        solver_dict = _analyse(dynamics)
+        solver_dict = _analyse(dynamics, allow_time_dependent_propagators=allow_time_dependent_propagators)
         assert set(solver_dict["state_variables"]) == {"x", derivative_name}
 
         for tau, I_e in [(10., -1.), (2., 3.), (2., 0.)]:
@@ -306,10 +327,11 @@ class TestInhomogeneousHigherOrder:
                                    {"x": 0., derivative_name: 10.},
                                    {"tau": tau, "I_e": I_e})
 
-    def test_overdamped(self):
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_overdamped(self, allow_time_dependent_propagators: bool):
         r"""Test :math:`x'' = -ab x - (a + b) x' + I_e`, with eigenvalues :math:`-a` and :math:`-b`. This includes the cases of a repeated eigenvalue (:math:`a = b`) and of a singular system matrix (:math:`a = 0` and/or :math:`b = 0`), the latter of which yields a ramp or a parabola instead of a fixed point."""
         solver_dict = _analyse([{"expression": "x'' = -a * b * x - (a + b) * x' + I_e",
-                                 "initial_values": {"x": "1.", "x'": "-1."}}])
+                                 "initial_values": {"x": "1.", "x'": "-1."}}], allow_time_dependent_propagators=allow_time_dependent_propagators)
 
         # only the actual singularities are found; in particular not :math:`a = -b` (from the particular solution :math:`I_e / (a + b)` of the equation for :math:`x'`), for which the system is not singular
         a_sym, b_sym = sympy.symbols("a, b", real=True)
@@ -324,26 +346,36 @@ class TestInhomogeneousHigherOrder:
                                    {"x": 1., "x__d": -1.},
                                    {"a": a, "b": b, "I_e": 2.})
 
-    def test_constant_second_derivative(self):
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_constant_second_derivative(self, allow_time_dependent_propagators: bool):
         r"""Test :math:`x'' = c`, for which the system matrix is nilpotent, and check the closed-form propagators: :math:`x \leftarrow x + h x' + h^2 c / 2` and :math:`x' \leftarrow x' + h c`."""
         solver_dict = _analyse([{"expression": "x'' = c",
-                                 "initial_values": {"x": "0.", "x'": "0."}}])
+                                 "initial_values": {"x": "0.", "x'": "0."}}], allow_time_dependent_propagators=allow_time_dependent_propagators)
 
-        h = sympy.Symbol("__h", real=True)
-        Q_x = sympy.sympify(solver_dict["propagators"]["__P__x__1__x__d"], locals={"__h": h})
-        Q_x_d = sympy.sympify(solver_dict["propagators"]["__P__x__d__1__x__d"], locals={"__h": h})
-        assert sympy.simplify(Q_x - h**2 / 2) == 0
-        assert sympy.simplify(Q_x_d - h) == 0
+        h, c = sympy.symbols("__h, c", real=True)
+        if allow_time_dependent_propagators:
+            # the propagators are the inhomogeneous update terms :math:`Qb`
+            Qb_x = sympy.sympify(solver_dict["propagators"]["__P__x__1"], locals={"__h": h, "c": c})
+            Qb_x_d = sympy.sympify(solver_dict["propagators"]["__P__x__d__1"], locals={"__h": h, "c": c})
+            assert sympy.simplify(Qb_x - c * h**2 / 2) == 0
+            assert sympy.simplify(Qb_x_d - c * h) == 0
+        else:
+            # the propagators are the entries of :math:`Q` (the inhomogeneous term is only in the equation for :math:`x'`)
+            Q_x = sympy.sympify(solver_dict["propagators"]["__P__x__1__x__d"], locals={"__h": h})
+            Q_x_d = sympy.sympify(solver_dict["propagators"]["__P__x__d__1__x__d"], locals={"__h": h})
+            assert sympy.simplify(Q_x - h**2 / 2) == 0
+            assert sympy.simplify(Q_x_d - h) == 0
 
         _integrate_and_compare(solver_dict,
                                lambda y, t: [y[1], 3.],
                                {"x": 0., "x__d": 0.},
                                {"c": 3.})
 
-    def test_third_order(self):
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_third_order(self, allow_time_dependent_propagators: bool):
         r"""Test the third-order ODE :math:`(D + 1/\tau)^3 x = I_e`, i.e. :math:`x''' = -x / \tau^3 - 3 x' / \tau^2 - 3 x'' / \tau + I_e`."""
         solver_dict = _analyse([{"expression": "x''' = -x / tau**3 - 3 * x' / tau**2 - 3 * x'' / tau + I_e",
-                                 "initial_values": {"x": "0.", "x'": "1.", "x''": "0."}}])
+                                 "initial_values": {"x": "0.", "x'": "1.", "x''": "0."}}], allow_time_dependent_propagators=allow_time_dependent_propagators)
         assert set(solver_dict["state_variables"]) == {"x", "x__d", "x__d__d"}
 
         tau = 2.
@@ -354,12 +386,13 @@ class TestInhomogeneousHigherOrder:
                                {"tau": tau, "I_e": I_e},
                                t_max=40.)
 
-    def test_driving_downstream_ode(self):
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_driving_downstream_ode(self, allow_time_dependent_propagators: bool):
         r"""Test an inhomogeneous second-order ODE that drives a first-order ODE, which has no inhomogeneous term of its own: :math:`x'' = -x / \tau^2 - 2 x' / \tau + I_e`, :math:`V' = -V / \tau_m + x`. The solver is tested for :math:`\tau \neq \tau_m` as well as for :math:`\tau = \tau_m`."""
         solver_dict = _analyse([{"expression": "x'' = -x / tau**2 - 2 * x' / tau + I_e",
                                  "initial_values": {"x": "0.", "x'": "0."}},
                                 {"expression": "V' = -V / tau_m + x",
-                                 "initial_value": "-1."}])
+                                 "initial_value": "-1."}], allow_time_dependent_propagators=allow_time_dependent_propagators)
         assert set(solver_dict["state_variables"]) == {"x", "x__d", "V"}
 
         for tau, tau_m in [(2., 10.), (2., 2.)]:
@@ -384,6 +417,7 @@ class TestInhomogeneousTimeVaryingInput:
                           [c, 1, -k]])
         b = sympy.Matrix([I_stim, 0, c * I_stim + 1])
 
+        Config.reset()    # make sure that the default value for ``allow_time_dependent_propagators`` is used
         P, Q = SystemOfShapes._exponentiate_block(A, b, sympy.exp)
 
         assert I_stim not in P.free_symbols | Q.free_symbols
@@ -442,3 +476,29 @@ class TestInhomogeneousTimeVaryingInput:
             correct.append(list(y_ref))
 
         np.testing.assert_allclose(np.array(actual), np.array(correct), rtol=1E-7, atol=1E-9)
+
+    def test_allow_time_dependent_propagators(self):
+        r"""Check that with ``allow_time_dependent_propagators=True``, the input appears in the propagators, and that the update expressions of both modes are equal once the propagators are substituted into them."""
+        indict = {"dynamics": [{"expression": "y' = -y / tau_y + I_stim",
+                                "initial_value": "0"},
+                               {"expression": "x' = -x / tau_x + y",
+                                "initial_value": "0"}]}
+
+        update_exprs = {}
+        for allow_time_dependent_propagators in [False, True]:
+            result = odetoolbox.analysis(indict, disable_stiffness_check=True, disable_singularity_detection=True, disable_cse=True, allow_time_dependent_propagators=allow_time_dependent_propagators)    # without CSE, so that the propagators can be substituted directly
+            assert len(result) == 1
+            solver_dict = result[0]
+            assert solver_dict["solver"] == "analytical"
+
+            propagators = {sympy.Symbol(name, real=True): sympy.sympify(expr) for name, expr in solver_dict["propagators"].items()}
+            update_exprs[allow_time_dependent_propagators] = {name: sympy.sympify(expr, locals={str(sym): sym for sym in propagators.keys()}).subs(propagators) for name, expr in solver_dict["update_expressions"].items()}
+
+            input_in_propagators = any("I_stim" in [str(sym) for sym in sympy.sympify(prop_expr).free_symbols] for prop_expr in solver_dict["propagators"].values())
+            assert input_in_propagators == allow_time_dependent_propagators
+
+        # compare at arbitrary values of the symbols (simplifying the difference symbolically can be slow)
+        for name in ["x", "y"]:
+            diff = update_exprs[False][name] - update_exprs[True][name]
+            values = {sym: 1.1 + .37 * i for i, sym in enumerate(sorted(diff.free_symbols, key=str))}
+            assert abs(float(diff.subs(values))) < 1E-12

@@ -35,19 +35,23 @@ ENABLE_PLOTS: bool = mpl is not None
 
 
 class TestInhomogeneousNumericallyZero:
-    def _test_inhomogeneous_numerically_zero(self, late_ltd_check, late_ltp_check):
+    def _test_inhomogeneous_numerically_zero(self, late_ltd_check, late_ltp_check, allow_time_dependent_propagators: bool):
         """This tests the case where there is an inhomogeneous component given in the system to be integrated, but during numerical integration the inhomogeneous part is set to 0.
 
         ODE-toolbox emits a warning in this case. If the propagators are used in this case, integration will fail (yield NaNs due to division by zero). Thus, two of the tests are marked as xfail.
         """
         indict = {"dynamics": [{"expression": "z' = ((p * (1 - z) * late_ltp_check) - (p * (z + 0.5) * late_ltd_check)) / tau_z",
                                 "initial_value": "1"}]}
-        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, log_level="DEBUG")
+        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, log_level="DEBUG", allow_time_dependent_propagators=allow_time_dependent_propagators)
         assert len(solver_dict) == 1
         solver_dict = solver_dict[0]
         assert solver_dict["solver"].startswith("analytic")
-        # the propagator that multiplies the inhomogeneous term, ``__P__z__1__z``, is singular for p == 0 as well as for late_ltp_check == -late_ltd_check (in the inhomogeneous update term, the factor p cancels, but the propagator is evaluated separately)
-        assert len(solver_dict["conditions"].keys()) == 3, "There should be exactly three conditions: default, late_ltp_check == -late_ltd_check, and p == 0"
+        if allow_time_dependent_propagators:
+            # the inhomogeneous update term ``__P__z__1`` is only singular for late_ltp_check == -late_ltd_check (the factor p cancels)
+            assert len(solver_dict["conditions"].keys()) == 2, "There should be exactly two conditions: default, and late_ltp_check == -late_ltd_check"
+        else:
+            # the propagator that multiplies the inhomogeneous term, ``__P__z__1__z``, is singular for p == 0 as well as for late_ltp_check == -late_ltd_check (in the inhomogeneous update term, the factor p cancels, but the propagator is evaluated separately)
+            assert len(solver_dict["conditions"].keys()) == 3, "There should be exactly three conditions: default, late_ltp_check == -late_ltd_check, and p == 0"
         print(solver_dict)
 
         solver_dict["parameters"] = {}
@@ -118,11 +122,14 @@ class TestInhomogeneousNumericallyZero:
 
         np.testing.assert_allclose(actual, correct)
 
-    def test_inhomogeneous_numerically_zero(self):
-        self._test_inhomogeneous_numerically_zero(late_ltd_check=1., late_ltp_check=-1.)
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_inhomogeneous_numerically_zero(self, allow_time_dependent_propagators: bool):
+        self._test_inhomogeneous_numerically_zero(late_ltd_check=1., late_ltp_check=-1., allow_time_dependent_propagators=allow_time_dependent_propagators)
 
-    def test_inhomogeneous_numerically_zero_alt(self):
-        self._test_inhomogeneous_numerically_zero(late_ltd_check=0., late_ltp_check=0.)
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_inhomogeneous_numerically_zero_alt(self, allow_time_dependent_propagators: bool):
+        self._test_inhomogeneous_numerically_zero(late_ltd_check=0., late_ltp_check=0., allow_time_dependent_propagators=allow_time_dependent_propagators)
 
-    def test_inhomogeneous_numerically_zero_alt_nonzero(self):
-        self._test_inhomogeneous_numerically_zero(late_ltd_check=3.14159, late_ltp_check=1.618)
+    @pytest.mark.parametrize("allow_time_dependent_propagators", [False, True])
+    def test_inhomogeneous_numerically_zero_alt_nonzero(self, allow_time_dependent_propagators: bool):
+        self._test_inhomogeneous_numerically_zero(late_ltd_check=3.14159, late_ltp_check=1.618, allow_time_dependent_propagators=allow_time_dependent_propagators)
