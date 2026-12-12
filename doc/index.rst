@@ -460,6 +460,48 @@ In some cases, parameter choices of the input can lead to numerical singularitie
   In general, there can be from two to any number of conditions. Conditions can involve boolean logic through the ``"&&"`` symbol for logical AND, ``"||"`` for logical OR, and the use of parentheses. The equality symbol, separating the left- and right-hand sides of the comparison, is written as ``"=="``.
 
 
+Expression simplification
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+ODE-toolbox simplifies expressions in a configurable way. The following expressions are simplified: the inhomogeneous and nonlinear terms of each input equation, the propagators of equations that are solved analytically, as well as the update expressions of equations that are solved numerically. How they are simplified is set by the ``simplify_expression`` parameter (see :ref:`Usage`). Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
+
+- ``expr``: the expression to be simplified;
+- ``sympy``: the SymPy module;
+- ``collect_parameters(expr)``: groups the terms of ``expr`` that share a parameter as a factor.
+
+The default value is :python:`"collect_parameters(sympy.simplify(expr))"`. As :python:`sympy.simplify()` tries out many different strategies, it can be very slow, especially for large expressions. Faster alternatives are to combine cheaper, more specific SymPy functions, for example:
+
+.. code:: python
+
+    ..., simplify_expression="collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"
+
+or to switch simplification off altogether, using :python:`simplify_expression="expr"`. As long as ``simplify_expression`` returns a mathematically equivalent expression, the returned solvers remain correct, but the expressions in them can be longer and more expensive to evaluate during simulation. If evaluating ``simplify_expression`` raises an exception, ODE-toolbox prints the error and exits.
+
+After ``simplify_expression`` has been applied, integer-valued floating-point numbers in the result are converted to integers (see the ``max_float_to_int_bits`` option).
+
+For very large expressions, even a fast simplification can take a long time, while it is most often found that the resulting system of equations has no analytical solution anyway. Therefore, ``simplify_expression`` is not applied to expressions whose string representation is longer than ``expression_simplification_threshold`` characters (by default, 2500); instead, a warning is logged.
+
+
+Internal representation
+-----------------------
+
+Initially, individual expressions are read from JSON into Shape instances. Subsequently, all shapes are combined into a :py:class:`odetoolbox.system_of_shapes.SystemOfShapes` instance, which summarises all provided dynamical equations in the canonical form :math:`\mathbf{x}' = \mathbf{Ax} + \mathbf{b} + \mathbf{c}`, with matrix :math:`\mathbf{A}` containing the linear part of the system dynamics, vector :math:`\mathbf{b}` containing only real numbers and constant parameters, and vector :math:`\mathbf{c}` containing nonlinear terms.
+
+
+Converting direct functions of time
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The aim is to find a representation of the form :math:`a_0 f + a_1 f' + ... + a_{n-1} f^{(n-1)} = f^{(n)}`, with :math:`a_i\in\mathbb{R}\,\forall 0 \leq i < n`. The approach taken here [3]_ works by evaluating the function :math:`f(t)` at times :math:`t = t_0, t_1, \ldots t_n`, which results in :math:`n` equations, that we can use to solve for the coefficients of the potentially :math:`n`-dimensional dynamical system.
+
+1. Begin by assuming that the dynamical system is of order :math:`n`.
+2. Find timepoints :math:`t = t_0, t_1, ..., t_n` such that :math:`f(t_i) \neq 0 \forall 0 \leq i \leq n`. The times can be selected at random.
+3. Formulate the equations as :math:`\mathbf{X} \cdot \left[\begin{matrix}a_0\\a_1\\\vdots\\a_{n-1}\end{matrix}\right] = \left[\begin{matrix}f^{(n)}(t_0)\\f^{(n)}(t_1)\\\vdots\\f^{(n)}(t_n)\end{matrix}\right]` with :math:`\mathbf{X} = \left[\begin{matrix}                                                    f(t_0) &  \cdots   & f^{(n-1)}(t_0) \\                                                     f(t_1) &  \cdots   & f^{(n-1)}(t_1) \\                                                     \vdots &           & \vdots \\                                                     f(t_n) &  \cdots   & f^{(n-1)}(t_n)              \end{matrix}\right]`.
+4. If :math:`\mathbf{X}` is invertible, the equation can be solved for :math:`a_0\ldots a_{n-1}`.
+5. If :math:`\mathbf{X}` is not invertible, increase :math:`n` (up to some predefined maximum order :math:`n_{max}`). If :math:`n_{max}` is reached, fail.
+
+This algorithm is implemented in :py:meth:`odetoolbox.shapes.Shape.from_function()`.
+
+
 Analytic solver generation
 --------------------------
 
@@ -489,59 +531,6 @@ In the next step, variables are unmarked as analytically solvable if they depend
 
 
 The analytic solution for all green nodes is computed in the form of a propagator matrix. See the section :ref:`Computing the propagator matrix` for more details.
-
-
-Numeric solver selection criteria
----------------------------------
-
-Numeric solvers are automatically benchmarked on solving the provided system of ODEs, at a certain requested tolerance. Selecting the optimal solver is based on a set of rules, defined in :python:`StiffnessTester.draw_decision()`. The logic is as follows.
-
-Let the machine precision (defined as the smallest representable difference between any two floating-point numbers) be written as :math:`\varepsilon`.
-
-Then the minimum permissible timestep is defined as :math:`\varepsilon\,\cdot`\ ``machine_precision_dist_ratio``.
-
--  If the minimum step size recommended by all solvers is smaller than the minimum permissible timestep, a warning is issued.
--  If the minimum step size for the implicit solver is smaller than the minimum permissible timestep, recommend the explicit solver.
--  If the minimum step size for the explicit solver is smaller than the minimum permissible timestep, recommend the implicit solver.
--  If the average step size for the implicit solver is at least ``avg_step_size_ratio`` times as large as the average step size for the explicit solver, recommend the implicit solver.
--  Otherwise, recommend the explicit solver.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 10 5 20
-
-   * - Name
-     - Default
-     - Description
-   * - ``avg_step_size_ratio``
-     - 6
-     - Ratio between average step sizes of implicit and explicit solver. Larger means that the explicit solver is more likely to be selected.
-   * - ``machine_precision_dist_ratio``
-     - 10
-     - Disqualify a solver if its minimum step size comes closer than this ratio to the machine precision.
-
-
-Internal representation
------------------------
-
-For users who want to modify/extend ODE-toolbox.
-
-Initially, individual expressions are read from JSON into Shape instances. Subsequently, all shapes are combined into a :py:class:`odetoolbox.system_of_shapes.SystemOfShapes` instance, which summarises all provided dynamical equations in the canonical form :math:`\mathbf{x}' = \mathbf{Ax} + \mathbf{b} + \mathbf{c}`, with matrix :math:`\mathbf{A}` containing the linear part of the system dynamics, vector :math:`\mathbf{b}` containing only real numbers and constant parameters, and vector :math:`\mathbf{c}` containing nonlinear terms.
-
-
-Converting direct functions of time
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-The aim is to find a representation of the form :math:`a_0 f + a_1 f' + ... + a_{n-1} f^{(n-1)} = f^{(n)}`, with :math:`a_i\in\mathbb{R}\,\forall 0 \leq i < n`. The approach taken here [3]_ works by evaluating the function :math:`f(t)` at times :math:`t = t_0, t_1, \ldots t_n`, which results in :math:`n` equations, that we can use to solve for the coefficients of the potentially :math:`n`-dimensional dynamical system.
-
-1. Begin by assuming that the dynamical system is of order :math:`n`.
-2. Find timepoints :math:`t = t_0, t_1, ..., t_n` such that :math:`f(t_i) \neq 0 \forall 0 \leq i \leq n`. The times can be selected at random.
-3. Formulate the equations as :math:`\mathbf{X} \cdot \left[\begin{matrix}a_0\\a_1\\\vdots\\a_{n-1}\end{matrix}\right] = \left[\begin{matrix}f^{(n)}(t_0)\\f^{(n)}(t_1)\\\vdots\\f^{(n)}(t_n)\end{matrix}\right]` with :math:`\mathbf{X} = \left[\begin{matrix}                                                    f(t_0) &  \cdots   & f^{(n-1)}(t_0) \\                                                     f(t_1) &  \cdots   & f^{(n-1)}(t_1) \\                                                     \vdots &           & \vdots \\                                                     f(t_n) &  \cdots   & f^{(n-1)}(t_n)              \end{matrix}\right]`.
-4. If :math:`\mathbf{X}` is invertible, the equation can be solved for :math:`a_0\ldots a_{n-1}`.
-5. If :math:`\mathbf{X}` is not invertible, increase :math:`n` (up to some predefined maximum order :math:`n_{max}`). If :math:`n_{max}` is reached, fail.
-
-This algorithm is implemented in :py:meth:`odetoolbox.shapes.Shape.from_function()`.
-
 
 Computing the propagator matrix
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -592,16 +581,22 @@ When :math:`A` is invertible, the integral can be evaluated as
 
    Q = A^{-1}(P - I)
 
-However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and :math:`Q` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_. For any matrix :math:`B` with as many rows as :math:`A`:
+However, :math:`A` is in general not invertible (for instance, when :math:`A = 0`). ODE-toolbox therefore never explicitly inverts :math:`A`, but computes :math:`P` and :math:`Q` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_:
+
+.. math::
+
+   \exp\left(\left[\begin{matrix}A & b\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & Qb\\ 0 & 1\end{matrix}\right]
+
+This follows from the power series of the matrix exponential: for :math:`k \geq 1`, the top-right block of the :math:`k`-th power of the augmented matrix is :math:`A^{k-1}b`, so that the top-right block of its exponential is :math:`\sum_{k \geq 1} \frac{\Delta t^k}{k!} A^{k-1} b = Qb`.
+
+This directly yields the product :math:`Qb`. However, :math:`b` can contain quantities that change during simulation, such as an external input current, whereas propagators are typically only computed once (see :ref:`Output`). To keep :math:`b` out of the propagators, we instead use a matrix :math:`B` in place of the vector :math:`b`. For any matrix :math:`B` with as many rows as :math:`A`, the same argument (applied to each column of :math:`B`) gives:
 
 .. math::
    :label: eq-van-loan
 
    \exp\left(\left[\begin{matrix}A & B\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & QB\\ 0 & I\end{matrix}\right]
 
-This follows from the power series of the matrix exponential: for :math:`k \geq 1`, the top-right block of the :math:`k`-th power of the augmented matrix is :math:`A^{k-1}B`, so that the top-right block of its exponential is :math:`\sum_{k \geq 1} \frac{\Delta t^k}{k!} A^{k-1} B = QB`.
-
-Choosing :math:`B = b` directly yields the product :math:`Qb`. However, :math:`b` can contain quantities that change during simulation, such as an external input current, whereas propagators are typically only computed once (see :ref:`Output`). By default, ODE-toolbox therefore keeps :math:`b` out of the propagators: it chooses for :math:`B` the matrix :math:`E` that contains a unit vector :math:`\mathbf{e}_j` for each :math:`j` for which :math:`b_j \neq 0`, which yields the corresponding columns of :math:`Q`. The entries :math:`Q_{ij}` are returned as propagators (named ``__P__<x_i>__1__<x_j>``), and :math:`b` appears in the update expressions:
+By default, ODE-toolbox chooses for :math:`B` the matrix :math:`E` that contains a unit vector :math:`\mathbf{e}_j` for each :math:`j` for which :math:`b_j \neq 0`, which yields the corresponding columns of :math:`Q`. The entries :math:`Q_{ij}` are returned as propagators (named ``__P__<x_i>__1__<x_j>``), and :math:`b` appears in the update expressions:
 
 .. math::
 
@@ -651,26 +646,32 @@ the update equation is :eq:`eq-update-inhomogeneous` with :math:`P = \exp(-\Delt
 In some cases, elements of :math:`\mathbf{A}` may contain terms that involve a parameter of the system to be integrated. If at a later stage, the numerical value of these parameters is chosen equal to zero, a numerical singularity (division by zero) occurs. ODE-toolbox will detect the conditions (for instance, :python:`param1 - param2 = 0`) under which these singularities occur. In case potential division by zero is detected, separate, conditional solvers are generated, so that a valid solver can be selected (for the given choice of parameter values) during numerical integration.
 
 
-Expression simplification
--------------------------
+Numeric solver selection criteria
+---------------------------------
 
-ODE-toolbox simplifies expressions in a configurable way. The following expressions are simplified: the inhomogeneous and nonlinear terms of each input equation, the propagators of equations that are solved analytically, as well as the update expressions of equations that are solved numerically. How they are simplified is set by the ``simplify_expression`` parameter (see :ref:`Usage`). Its value is a string containing a Python expression, which is evaluated using :python:`eval()` for each expression that is to be simplified. Within the string, the following names are available:
+Numeric solvers are automatically benchmarked on solving the provided system of ODEs, at a certain requested tolerance. Selecting the optimal solver is based on a set of rules, defined in :python:`StiffnessTester.draw_decision()`. The logic is as follows.
 
-- ``expr``: the expression to be simplified;
-- ``sympy``: the SymPy module;
-- ``collect_parameters(expr)``: groups the terms of ``expr`` that share a parameter as a factor.
+Let the machine precision (defined as the smallest representable difference between any two floating-point numbers) be written as :math:`\varepsilon`. Then the minimum permissible timestep is defined as :math:`\varepsilon\,\cdot`\ ``machine_precision_dist_ratio``.
 
-The default value is :python:`"collect_parameters(sympy.simplify(expr))"`. As :python:`sympy.simplify()` tries out many different strategies, it can be very slow, especially for large expressions. Faster alternatives are to combine cheaper, more specific SymPy functions, for example:
+-  If the minimum step size recommended by all solvers is smaller than the minimum permissible timestep, a warning is issued.
+-  If the minimum step size for the implicit solver is smaller than the minimum permissible timestep, recommend the explicit solver.
+-  If the minimum step size for the explicit solver is smaller than the minimum permissible timestep, recommend the implicit solver.
+-  If the average step size for the implicit solver is at least ``avg_step_size_ratio`` times as large as the average step size for the explicit solver, recommend the implicit solver.
+-  Otherwise, recommend the explicit solver.
 
-.. code:: python
+.. list-table::
+   :header-rows: 1
+   :widths: 10 5 20
 
-    ..., simplify_expression="collect_parameters(sympy.logcombine(sympy.powsimp(sympy.expand(expr))))"
-
-or to switch simplification off altogether, using :python:`simplify_expression="expr"`. As long as ``simplify_expression`` returns a mathematically equivalent expression, the returned solvers remain correct, but the expressions in them can be longer and more expensive to evaluate during simulation. If evaluating ``simplify_expression`` raises an exception, ODE-toolbox prints the error and exits.
-
-After ``simplify_expression`` has been applied, integer-valued floating-point numbers in the result are converted to integers (see the ``max_float_to_int_bits`` option).
-
-For very large expressions, even a fast simplification can take a long time, while it is most often found that the resulting system of equations has no analytical solution anyway. Therefore, ``simplify_expression`` is not applied to expressions whose string representation is longer than ``expression_simplification_threshold`` characters (by default, 2500); instead, a warning is logged.
+   * - Name
+     - Default
+     - Description
+   * - ``avg_step_size_ratio``
+     - 6
+     - Ratio between average step sizes of implicit and explicit solver. Larger means that the explicit solver is more likely to be selected.
+   * - ``machine_precision_dist_ratio``
+     - 10
+     - Disqualify a solver if its minimum step size comes closer than this ratio to the machine precision.
 
 
 Examples
