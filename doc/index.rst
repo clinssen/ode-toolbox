@@ -397,11 +397,10 @@ Internal representation
 
 Initially, individual expressions are read from JSON into Shape instances. Subsequently, all shapes are combined into a :py:class:`odetoolbox.system_of_shapes.SystemOfShapes` instance, which summarises all provided dynamical equations in the canonical form
 
-
 .. math::
    :label: eq-canonical-form
 
-   \mathbf{x}' = A\mathbf{x} + \mathbf{b} + \mathbf{c}
+   \frac{d\mathbf{x}}{dt} = A\mathbf{x} + \mathbf{b} + \mathbf{c}
 
 with matrix :math:`A` containing the linear part of the system dynamics, vector :math:`\mathbf{b}` containing only real numbers and constant parameters, and vector :math:`\mathbf{c}` containing nonlinear terms.
 
