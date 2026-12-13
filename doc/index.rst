@@ -453,7 +453,7 @@ The analytic solution for all green nodes is then computed by the methods descri
 Computing the propagator matrix
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-The variables that are solved analytically form a linear, constant-coefficient system of the form :math:`\mathbf{x}' = A\mathbf{x} + \mathbf{b}`. If :math:`\mathbf{b}` is constant over a timestep :math:`\Delta t`, the exact solution advances the state by one timestep as:
+In case :math:`\mathbf{c}=0` in :eq:`eq-canonical-form`, variables that are solved analytically form a linear, constant-coefficient system. Assuming that :math:`\mathbf{b}` is constant over a timestep :math:`\Delta t`, the exact solution advances the state by one timestep as:
 
 .. math::
    :label: eq-update-inhomogeneous
