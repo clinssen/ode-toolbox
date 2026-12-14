@@ -517,13 +517,12 @@ the entries of :math:`\mathbf{b}^\mathrm{(an)}` for :math:`V_\mathrm{m}` and :ma
 
 and the augmented matrix is of size :math:`5 \times 5`. The resulting propagators depend on :math:`\tau_\mathrm{m}`, :math:`\tau_\mathrm{v}`, :math:`\beta` and :math:`\Delta t`, but not on :math:`I_\mathrm{e}`; for instance, :math:`\theta` (which has no inhomogeneous term of its own) receives the contribution :math:`Q_{\theta V_\mathrm{m}} b_{V_\mathrm{m}} + Q_{\theta w} \beta b_{V_\mathrm{m}}`.
 
-Because :eq:`eq-van-loan-B` is linear in :math:`B`, and :math:`\mathbf{b}^\mathrm{(an)} = B\,\mathbf{b}^\mathrm{(an)}_B` (where :math:`\mathbf{b}^\mathrm{(an)}_B` contains the nonzero entries of :math:`\mathbf{b}^\mathrm{(an)}`), this is exactly equivalent to choosing :math:`B = \mathbf{b}^\mathrm{(an)}`: :math:`Q\mathbf{b}^\mathrm{(an)} = (QB)\,\mathbf{b}^\mathrm{(an)}_B`. This is an identity, not an approximation. Some points to note:
+Columns :math:`j` for which :math:`b^\mathrm{(an)}_j = 0` are not computed, as they do not contribute to the update. The augmented matrix has size :math:`N + m` (where :math:`m` is the number of nonzero entries of :math:`\mathbf{b}^\mathrm{(an)}`), rather than :math:`N + 1` for :math:`B = \mathbf{b}^\mathrm{(an)}`, which makes the matrix exponential more expensive to compute when many equations are inhomogeneous. If the ``allow_time_dependent_propagators`` option is set to True, ODE-toolbox instead chooses :math:`B = \mathbf{b}^\mathrm{(an)}`, and returns the entries of :math:`Q\mathbf{b}^\mathrm{(an)}` as propagators. This yields fewer propagators and simpler update expressions, a smaller augmented matrix, and allows factors in :math:`\mathbf{b}^\mathrm{(an)}` to cancel singularities in :math:`Q` (so that fewer conditional solvers may be generated; see below). However, the propagators then depend on everything that :math:`\mathbf{b}^\mathrm{(an)}` depends on, and have to be recomputed whenever one of these quantities changes, for instance in every timestep if :math:`\mathbf{b}^\mathrm{(an)}` contains an external input.
 
-- The unit vectors cannot be replaced by a single column of ones, i.e. :math:`B = (1, \ldots, 1)^T`, followed by multiplying each row :math:`i` of the result by :math:`b^\mathrm{(an)}_i`. That would yield :math:`\sum_j Q_{ij} b^\mathrm{(an)}_i` instead of :math:`\sum_j Q_{ij} b^\mathrm{(an)}_j`, which is only correct if :math:`Q` is diagonal (that is, if the equations are not coupled). In the example above, :math:`b^\mathrm{(an)}_\theta = 0`, so that the input would not reach :math:`\theta` at all.
-- Columns :math:`j` for which :math:`b^\mathrm{(an)}_j = 0` are not computed, as they do not contribute to the update. The augmented matrix has size :math:`N + m` (where :math:`m` is the number of nonzero entries of :math:`\mathbf{b}^\mathrm{(an)}`), rather than :math:`N + 1` for :math:`B = \mathbf{b}^\mathrm{(an)}`, which makes the matrix exponential more expensive to compute when many equations are inhomogeneous.
-- There can be up to one propagator :math:`Q_{ij}` per pair of variables, rather than one inhomogeneous update term per variable.
+If the imaginary unit :math:`i` is found in any of the entries in :math:`P` or :math:`Q`, fail. This usually indicates an unstable (diverging) dynamical system. Double-check the dynamical equations.
 
-If the ``allow_time_dependent_propagators`` option is set to True, ODE-toolbox instead chooses :math:`B = \mathbf{b}^\mathrm{(an)}`, and returns the entries of :math:`Q\mathbf{b}^\mathrm{(an)}` as propagators. This yields fewer propagators and simpler update expressions, a smaller augmented matrix, and allows factors in :math:`\mathbf{b}^\mathrm{(an)}` to cancel singularities in :math:`Q` (so that fewer conditional solvers may be generated; see below). However, the propagators then depend on everything that :math:`\mathbf{b}^\mathrm{(an)}` depends on, and have to be recomputed whenever one of these quantities changes, for instance in every timestep if :math:`\mathbf{b}^\mathrm{(an)}` contains an external input.
+Block-diagonal optimisation
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 To speed up processing, the system matrix :math:`A^\mathrm{(an)}` is rewritten, if possible, as a block-diagonal matrix :math:`A^\mathrm{(an)} = \text{diag}(A_1, A_2, \dots, A_k)`, where each of :math:`A_1, A_2, \dots, A_k` is square. Because
 
@@ -533,7 +532,8 @@ To speed up processing, the system matrix :math:`A^\mathrm{(an)}` is rewritten, 
 
 the propagators can be computed for each block separately: each block :math:`A_l` is augmented with its own part of :math:`\mathbf{b}^\mathrm{(an)}` (or of :math:`B`), and exponentiated as described above. (Augmenting the full matrix :math:`A^\mathrm{(an)}` before decomposing it would couple all blocks that have a nonzero inhomogeneous term, and prevent the decomposition.) The sizes :math:`N` and :math:`m` in the points above therefore refer to a single block.
 
-If the imaginary unit :math:`i` is found in any of the entries in :math:`P` or :math:`Q`, fail. This usually indicates an unstable (diverging) dynamical system. Double-check the dynamical equations.
+Singularity detection
+~~~~~~~~~~~~~~~~~~~~~
 
 In some cases, entries of :math:`P` and :math:`Q` may contain fractions that have a factor of the form :python:`param1 - param2` in their denominator. If at a later stage, the numerical value of :python:`param1` is chosen equal to that of :python:`param2`, a numerical singularity (division by zero) occurs. To avoid this issue, it is necessary to eliminate either :python:`param1` or :python:`param2` in the input, before the propagator matrix is generated. ODE-toolbox will detect conditions (in this example, :python:`param1 = param2`) under which these singularities can occur. In case a potential division by zero is detected, separate, conditional solvers are generated, so that a valid solver can be selected (for the given choice of parameter values) during numerical integration. Internally, conditions are generated based on `sympy.calculus.singularities.singularities <https://docs.sympy.org/latest/modules/calculus/index.html#sympy.calculus.singularities.singularities>`_.
 
@@ -596,19 +596,21 @@ Let the machine precision (defined as the smallest representable difference betw
 Common Subexpression Elimination
 --------------------------------
 
-ODE-toolbox can apply common subexpression elimination (CSE) to the expressions generated during solver construction. CSE identifies mathematical subexpressions that occur multiple times, evaluates the repeated subexpression once, and replaces subsequent occurrences with a temporary symbol. See the `SymPy Rewriting Documentation <https://docs.sympy.org/latest/modules/rewriting.html>_`
+The generated algebraic expressions can contain many repeated terms, which need to be evaluated many times during numerical integration. For the generated solver code, avoiding these repeated evaluations lowers computational costs and minimises memory overhead.
+
+ODE-toolbox can apply common subexpression elimination (CSE) to the expressions generated during solver construction. CSE identifies mathematical subexpressions that occur multiple times, evaluates the repeated subexpression only once, storing the result in a temporary, constant variable, and replaces subsequent occurrences with the variable name.
 
 Consider the following simplified propagator expressions:
 
-.. code-block:: text
+.. code-block:: python
 
    P_x = exp(-h / tau)
    P_y = exp(-h / tau)
    P_z = 1 - exp(-h / tau)
 
-Without CSE, `exp(-h / tau)` appears three times. CSE can instead rewrite the expressions as:
+Without CSE, :python:`exp(-h / tau)` appears three times. CSE can instead rewrite the expressions as:
 
-.. code-block:: text
+.. code-block:: python
 
    cse_0 = exp(-h / tau)
 
@@ -618,13 +620,11 @@ Without CSE, `exp(-h / tau)` appears three times. CSE can instead rewrite the ex
 
 The mathematical result is unchanged, but the repeated exponential only has to be evaluated once, which is particularly useful for solver expressions generated by ODE-toolbox. Note that although the expressions are algebraically identical, CSE can change the order in which floating-point operations are evaluated, so numerical results can differ from those of the original expressions by rounding errors.
 
-Analytical propagator matrices can contain many repeated symbolic terms, while numerical update expressions are evaluated repeatedly during numerical integration by `PyGSL <http://pygsl.sourceforge.net/>`. For the generated solver code, avoiding these repeated evaluations lowers computational costs and minimises memory overhead during the repetitive loop iterations.
-
-Not every common subexpression is beneficial to replace by a temporary variable. For example, replacing a very small expression such as ``x + y`` may introduce additional overhead, ultimately affecting performance of the solver. ODE-toolbox therefore uses a heuristic cost model to decide which repeated expressions are worth turning into a temporary variable.
-
 
 Cost model
 ~~~~~~~~~~
+
+Not every common subexpression is beneficial to replace by a temporary variable. For example, replacing a very small expression such as ``x + y`` may introduce additional overhead while the benefits are minimal, ultimately adversely affecting performance of the solver. ODE-toolbox therefore uses a heuristic cost model to decide which repeated expressions are worth turning into a temporary variable.
 
 The cost :math:`C(e)` of an expression :math:`e` is the sum of the weights of the operations needed to evaluate it, in units relative to the cost of one addition operation. The weights (``OP_WEIGHTS`` in ``odetoolbox/expression_optimisation.py``) are:
 
@@ -685,7 +685,7 @@ For example, :math:`\exp(-h/\tau)` costs one division and one exponential, :math
 Accepting temporary variables
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-CSE is applied separately to the propagators and the update expressions of each solver, and separately to each conditional solver branch (see :ref:`Output`). Within each of these, SymPy's :python:`cse()` first proposes candidate temporaries. Each candidate expression :math:`e`, used :math:`n` times, is then assessed separately. Evaluating it once instead of :math:`n` times saves :math:`C(e)\,(n - 1)`, while introducing the temporary variable costs ``TEMPORARY_OVERHEAD`` :math:`= 1`. The temporary is kept only if the net benefit
+CSE is applied separately to the propagators and the update expressions of each solver, and separately to each conditional solver branch (see :ref:`Output`). Within each of these, SymPy's :python:`cse()` [6]_ first proposes candidate temporaries. Each candidate expression :math:`e`, used :math:`n` times, is then assessed separately. Evaluating it once instead of :math:`n` times saves :math:`C(e)\,(n - 1)`, while introducing the temporary variable costs ``TEMPORARY_OVERHEAD`` :math:`= 1`. The temporary is kept only if the net benefit
 
 .. math::
 
@@ -902,6 +902,7 @@ References
 
 .. [5] Rotter, S., & Diesmann, M. (1999). Exact digital simulation of the integrate-and-fire model with time-dependent inputs. Neural Computation, 11(8), 1825–1840. https://doi.org/10.1162/089976699300016742
 
+.. [6] See the `SymPy Rewriting Documentation <https://docs.sympy.org/latest/modules/rewriting.html#common-subexpression-detection-and-collection>`_
 
 Acknowledgements
 ----------------
