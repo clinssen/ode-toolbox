@@ -519,7 +519,8 @@ and the augmented matrix is of size :math:`5 \times 5`. The resulting propagator
 
 Columns :math:`j` for which :math:`b^\mathrm{(an)}_j = 0` are not computed, as they do not contribute to the update. The augmented matrix has size :math:`N + m` (where :math:`m` is the number of nonzero entries of :math:`\mathbf{b}^\mathrm{(an)}`), rather than :math:`N + 1` for :math:`B = \mathbf{b}^\mathrm{(an)}`, which makes the matrix exponential more expensive to compute when many equations are inhomogeneous. If the ``allow_time_dependent_propagators`` option is set to True, ODE-toolbox instead chooses :math:`B = \mathbf{b}^\mathrm{(an)}`, and returns the entries of :math:`Q\mathbf{b}^\mathrm{(an)}` as propagators. This yields fewer propagators and simpler update expressions, a smaller augmented matrix, and allows factors in :math:`\mathbf{b}^\mathrm{(an)}` to cancel singularities in :math:`Q` (so that fewer conditional solvers may be generated; see below). However, the propagators then depend on everything that :math:`\mathbf{b}^\mathrm{(an)}` depends on, and have to be recomputed whenever one of these quantities changes, for instance in every timestep if :math:`\mathbf{b}^\mathrm{(an)}` contains an external input.
 
-If the imaginary unit :math:`i` is found in any of the entries in :math:`P` or :math:`Q`, fail. This usually indicates an unstable (diverging) dynamical system. Double-check the dynamical equations.
+In case the imaginary unit :math:`i` is found in any of the entries in :math:`P` or :math:`Q`, ODE-toolbox fails with an exception. This usually indicates an unstable (diverging) dynamical system. Double-check the dynamical equations.
+
 
 Block-diagonal optimisation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -537,7 +538,7 @@ Singularity detection
 
 In some cases, entries of :math:`P` and :math:`Q` may contain fractions that have a factor of the form :python:`param1 - param2` in their denominator. If at a later stage, the numerical value of :python:`param1` is chosen equal to that of :python:`param2`, a numerical singularity (division by zero) occurs. To avoid this issue, it is necessary to eliminate either :python:`param1` or :python:`param2` in the input, before the propagator matrix is generated. ODE-toolbox will detect conditions (in this example, :python:`param1 = param2`) under which these singularities can occur. In case a potential division by zero is detected, separate, conditional solvers are generated, so that a valid solver can be selected (for the given choice of parameter values) during numerical integration. Internally, conditions are generated based on `sympy.calculus.singularities.singularities <https://docs.sympy.org/latest/modules/calculus/index.html#sympy.calculus.singularities.singularities>`_.
 
-By default, singularity detection checks each :math:`Q_{ij}` separately, as these are evaluated separately at runtime. This can yield more conditions than checking the product :math:`Q\mathbf{b}^\mathrm{(an)}`, namely when a singularity of :math:`Q_{ij}` is cancelled symbolically by a factor in :math:`b^\mathrm{(an)}_j`. These conditions are needed: as :math:`Q_{ij}` is evaluated on its own, it would evaluate to NaN (and so would the product with :math:`b^\mathrm{(an)}_j`). For instance, for :math:`z' = -p (a + b) z / \tau + p (a - b/2) / \tau`, :math:`Q_{zz} = \tau (1 - e^{-p (a + b) \Delta t / \tau}) / (p (a + b))` is singular for :math:`p = 0` as well as for :math:`a = -b`, while in :math:`Q\mathbf{b}^\mathrm{(an)}` the factor :math:`p` cancels.
+With the default choice of :math:`B` (one unit vector per nonzero :math:`b^\mathrm{(an)}_j`), singularity detection checks each :math:`Q_{ij}` separately, as these are returned as separate propagators and evaluated separately at runtime. This can yield more conditions than with ``allow_time_dependent_propagators`` set to True (:math:`B = \mathbf{b}^\mathrm{(an)}`), where only the product :math:`Q\mathbf{b}^\mathrm{(an)}` is checked. This can occur when a singularity of :math:`Q_{ij}` is cancelled symbolically by a factor in :math:`b^\mathrm{(an)}_j`. These conditions are needed: as :math:`Q_{ij}` is evaluated on its own, it would evaluate to NaN (and so would the product with :math:`b^\mathrm{(an)}_j`). For instance, for :math:`z' = -p (a + b) z / \tau + p (a - b/2) / \tau`, :math:`Q_{zz} = \tau (1 - e^{-p (a + b) \Delta t / \tau}) / (p (a + b))` is singular for :math:`p = 0` as well as for :math:`a = -b`, while in :math:`Q\mathbf{b}^\mathrm{(an)}` the factor :math:`p` cancels.
 
 
 Computing the update expressions
@@ -638,40 +639,36 @@ The cost :math:`C(e)` of an expression :math:`e` is the sum of the weights of th
      - Weight
    * - addition, subtraction
      - 1
-     - ``tan``
-     - 40
+     - ``cosh``
+     - 29
    * - multiplication
      - 2
-     - ``atan``
-     - 43
+     - ``tan``
+     - 40
    * - division
      - 7
-     - ``erf``
-     - 45
+     - ``atan``
+     - 43
    * - ``sqrt``
      - 9.4
-     - ``pow`` (general exponent)
-     - 48
+     - ``erf``
+     - 45
    * - ``exp``
      - 18
-     - ``sinh``
-     - 67
+     - ``pow`` (general exponent)
+     - 48
    * - ``log``
      - 22
-     - ``tanh``
-     - 69
+     - ``sinh``
+     - 67
    * - ``sin``, ``cos``
      - 27
-     -
-     -
-   * - ``cosh``
-     - 29
-     -
-     -
+     - ``tanh``
+     - 69
 
 The weights are the measured latencies (the time until the result is available, when each operation depends on the result of the previous one) of scalar double-precision operations in compiled C++, relative to an addition. They were obtained with the benchmark script ``extras/op_cost_benchmark.py`` (see :ref:`below <CSE benchmark scripts>`) on an Intel Core i7-1280P with glibc 2.37 and g++ 12.3 (``-O2``). The ratios for the arithmetic operations generally agree with the instruction latencies for this microarchitecture listed in A. Fog, `Instruction tables: Lists of instruction latencies, throughputs and micro-operation breakdowns for Intel, AMD and VIA CPUs <https://www.agner.org/optimize/>`_ (addition 2, multiplication 4, division 13–15, square root 15–19 clock cycles). On other microarchitectures, additions tend to be slower relative to the other operations (3–4 clock cycles), so all weights would be smaller by up to a factor of two; their ordering is the same. Functions that are not listed (such as ``Abs``, ``Min`` or ``Max``) are given a weight of 1.
 
-The weights are a heuristic, rather than a prediction of exact CPU cycles: instruction-level parallelism (overlapping execution of independent operations) and optimisations made by the compiler are not modelled. As the decisions below compare costs against fixed thresholds, mostly the order of magnitude of the weights matters. For instance, for the test models analysed by ``extras/cse_score_plot.py`` (see :ref:`below <CSE benchmark scripts>`), replacing an earlier set of ad-hoc weights (multiplication 1, power 4, exponential and other functions 8) by the measured weights changed the kept temporaries in only one of 25 analysed outputs.
+The weights are a heuristic, rather than a prediction of exact CPU cycles; instruction-level parallelism (overlapping execution of independent operations) and optimisations made by the compiler are not modelled. As the decisions below compare costs against fixed thresholds, mostly the order of magnitude of the weights matters. For instance, for the test models analysed by ``extras/cse_score_plot.py`` (see :ref:`below <CSE benchmark scripts>`), replacing by a set of ad-hoc weights (multiplication 1, power 4, exponential and other functions 8) changed the kept temporaries in only one of 25 analysed outputs.
 
 The cost of an expression is computed recursively over its SymPy expression tree, taking into account how the expression will be evaluated in generated code:
 
@@ -691,7 +688,7 @@ CSE is applied separately to the propagators and the update expressions of each 
 
    C(e)\,(n - 1) - 1 \geq \mathtt{MIN\_TEMPORARY\_NET\_BENEFIT}
 
-where ``MIN_TEMPORARY_NET_BENEFIT`` is the minimum net benefit required for a temporary to be accepted (with a default value of 3; higher means fewer temporaries are generated). Rejected candidates are substituted back (inlined) into the expressions that refer to them. For example, :math:`\exp(-h/\tau)` occurring three times has a net benefit of :math:`25 \cdot 2 - 1 = 49` and is kept, whereas a product :math:`xy` occurring twice has a net benefit of :math:`2 \cdot 1 - 1 = 1` and is inlined.
+where ``MIN_TEMPORARY_NET_BENEFIT`` is the minimum net benefit required for a temporary to be accepted (with a default value of 3; higher means fewer temporaries are generated). Rejected candidates are substituted back (inlined) into the expressions that refer to them. For example, :math:`\exp(-h/\tau)` occurring three times has a net benefit of :math:`25 \cdot 2 - 1 = 49` and is kept, whereas a product :math:`xy` occurring twice has a net benefit of :math:`2 \cdot 1 - 1 = 3` and is inlined.
 
 Finally, the result of CSE for the group as a whole is only accepted if it reduces the total cost:
 
