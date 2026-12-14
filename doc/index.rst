@@ -492,8 +492,8 @@ we have :math:`A^\mathrm{(an)} = -1` and :math:`\mathbf{b}^\mathrm{(an)} = 1.618
 If :math:`\mathbf{b}^\mathrm{(an)} = 0`, the propgators are computed directly as :math:`P = \exp(A^\mathrm{(an)} \Delta t)` and :math:`Q = 0`. Otherwise, the integral can be evaluated as :math:`Q = (A^\mathrm{(an)})^{-1}(P - I)`. However, :math:`A^\mathrm{(an)}` is in general not invertible (as in the example :eq:`eq-example-constant`). ODE-toolbox therefore never explicitly inverts :math:`A^\mathrm{(an)}`, but computes :math:`P` and :math:`Q` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_:
 
 .. math::
-
    :label: eq-van-loan-b
+
    \exp\left(\left[\begin{matrix}A^\mathrm{(an)} & \mathbf{b}^\mathrm{(an)}\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & Q\mathbf{b}^\mathrm{(an)}\\ 0 & 1\end{matrix}\right]
 
 This directly yields the product :math:`Q\mathbf{b}^\mathrm{(an)}`. However, :math:`\mathbf{b}^\mathrm{(an)}` can contain quantities that change during simulation, such as an external input current, which would required the propagators to be recomputed at every timestep. To keep :math:`\mathbf{b}^\mathrm{(an)}` out of the propagators, we instead use a matrix :math:`B` in place of the vector :math:`\mathbf{b}^\mathrm{(an)}`. For any matrix :math:`B` with as many rows as :math:`A^\mathrm{(an)}`, the following holds (analogous to :eq:`eq-van-loan-b` [4]_):
