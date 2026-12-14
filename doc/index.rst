@@ -493,12 +493,13 @@ If :math:`\mathbf{b}^\mathrm{(an)} = 0`, the propgators are computed directly as
 
 .. math::
 
+   :label: eq-van-loan-b
    \exp\left(\left[\begin{matrix}A^\mathrm{(an)} & \mathbf{b}^\mathrm{(an)}\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & Q\mathbf{b}^\mathrm{(an)}\\ 0 & 1\end{matrix}\right]
 
-This directly yields the product :math:`Q\mathbf{b}^\mathrm{(an)}`. However, :math:`\mathbf{b}^\mathrm{(an)}` can contain quantities that change during simulation, such as an external input current, which would required the propagators to be recomputed at every timestep. To keep :math:`\mathbf{b}^\mathrm{(an)}` out of the propagators, we instead use a matrix :math:`B` in place of the vector :math:`\mathbf{b}^\mathrm{(an)}`. For any matrix :math:`B` with as many rows as :math:`A^\mathrm{(an)}`, the following holds [4]_:
+This directly yields the product :math:`Q\mathbf{b}^\mathrm{(an)}`. However, :math:`\mathbf{b}^\mathrm{(an)}` can contain quantities that change during simulation, such as an external input current, which would required the propagators to be recomputed at every timestep. To keep :math:`\mathbf{b}^\mathrm{(an)}` out of the propagators, we instead use a matrix :math:`B` in place of the vector :math:`\mathbf{b}^\mathrm{(an)}`. For any matrix :math:`B` with as many rows as :math:`A^\mathrm{(an)}`, the following holds (analogous to :eq:`eq-van-loan-b` [4]_):
 
 .. math::
-   :label: eq-van-loan
+   :label: eq-van-loan-B
 
    \exp\left(\left[\begin{matrix}A^\mathrm{(an)} & B\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & QB\\ 0 & I\end{matrix}\right]
 
@@ -516,7 +517,7 @@ the entries of :math:`\mathbf{b}^\mathrm{(an)}` for :math:`V_\mathrm{m}` and :ma
 
 and the augmented matrix is of size :math:`5 \times 5`. The resulting propagators depend on :math:`\tau_\mathrm{m}`, :math:`\tau_\mathrm{v}`, :math:`\beta` and :math:`\Delta t`, but not on :math:`I_\mathrm{stim}`; for instance, :math:`\theta` (which has no inhomogeneous term of its own) receives the contribution :math:`Q_{\theta V_\mathrm{m}} b_{V_\mathrm{m}} + Q_{\theta w} \beta b_{V_\mathrm{m}}`.
 
-Because :eq:`eq-van-loan` is linear in :math:`B`, and :math:`\mathbf{b}^\mathrm{(an)} = E\,\mathbf{b}^\mathrm{(an)}_E` (where :math:`\mathbf{b}^\mathrm{(an)}_E` contains the nonzero entries of :math:`\mathbf{b}^\mathrm{(an)}`), this is exactly equivalent to choosing :math:`B = \mathbf{b}^\mathrm{(an)}`: :math:`Q\mathbf{b}^\mathrm{(an)} = (QE)\,\mathbf{b}^\mathrm{(an)}_E`. This is an identity, not an approximation. Some points to note:
+Because :eq:`eq-van-loan-B` is linear in :math:`B`, and :math:`\mathbf{b}^\mathrm{(an)} = E\,\mathbf{b}^\mathrm{(an)}_E` (where :math:`\mathbf{b}^\mathrm{(an)}_E` contains the nonzero entries of :math:`\mathbf{b}^\mathrm{(an)}`), this is exactly equivalent to choosing :math:`B = \mathbf{b}^\mathrm{(an)}`: :math:`Q\mathbf{b}^\mathrm{(an)} = (QE)\,\mathbf{b}^\mathrm{(an)}_E`. This is an identity, not an approximation. Some points to note:
 
 - The unit vectors cannot be replaced by a single column of ones, i.e. :math:`B = (1, \ldots, 1)^T`, followed by multiplying each row :math:`i` of the result by :math:`b^\mathrm{(an)}_i`. That would yield :math:`\sum_j Q_{ij} b^\mathrm{(an)}_i` instead of :math:`\sum_j Q_{ij} b^\mathrm{(an)}_j`, which is only correct if :math:`Q` is diagonal (that is, if the equations are not coupled). In the example above, :math:`b^\mathrm{(an)}_\theta = 0`, so that the input would not reach :math:`\theta` at all.
 - Columns :math:`j` for which :math:`b^\mathrm{(an)}_j = 0` are not computed, as they do not contribute to the update. The augmented matrix has size :math:`N + m` (where :math:`m` is the number of nonzero entries of :math:`\mathbf{b}^\mathrm{(an)}`), rather than :math:`N + 1` for :math:`B = \mathbf{b}^\mathrm{(an)}`, which makes the matrix exponential more expensive to compute when many equations are inhomogeneous.
