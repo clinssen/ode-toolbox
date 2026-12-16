@@ -13,26 +13,23 @@ Singularity detection is disabled, so there is one set of expressions per solver
 import json
 import os
 import re
-import sys
 
 import matplotlib
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import sympy
 
-REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))     # repository root
-sys.path.insert(0, REPO)
-
 import odetoolbox
 from odetoolbox.expression_optimisation import weighted_expression_cost, TEMPORARY_OVERHEAD
+
+
+matplotlib.use("Agg")
 
 MODELS = {"iaf_psc_exp": "tests/iaf_psc_exp.json",
           "amat_symbolic": "tests/amat_symbolic.json",
           "hh_symbolic": "tests/hh_symbolic.json"}
 
-# applied to every model for variants that do not set their own simplify_expression (see VARIANTS); set to None to use
-# the ODE-toolbox default
-#SIMPLIFY_EXPRESSION = "sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"
+# applied to every model for variants that do not set their own simplify_expression (see VARIANTS); set to None to use the ODE-toolbox default
+# SIMPLIFY_EXPRESSION = "sympy.logcombine(sympy.powsimp(sympy.expand(expr)))"
 SIMPLIFY_EXPRESSION = None
 
 OUT_DIR = os.path.dirname(os.path.abspath(__file__))

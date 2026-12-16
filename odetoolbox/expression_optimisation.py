@@ -142,8 +142,7 @@ def _power_cost(exponent):
 
         if float(2 * exponent).is_integer():
             n_half = int(2 * exponent)    # odd; x**(n_half / 2) = x**(n_half // 2) * sqrt(x)
-            return min(OP_WEIGHTS["sqrt"] + _integer_power_multiplications(n_half // 2) * OP_WEIGHTS["mul"]
-                       + (OP_WEIGHTS["mul"] if n_half > 1 else 0.), pow_call_cost)
+            return min(OP_WEIGHTS["sqrt"] + _integer_power_multiplications(n_half // 2) * OP_WEIGHTS["mul"] + (OP_WEIGHTS["mul"] if n_half > 1 else 0.), pow_call_cost)
 
         return pow_call_cost
 
