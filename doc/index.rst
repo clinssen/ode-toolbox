@@ -424,7 +424,7 @@ Analytic solver generation
 
 If an ODE is constant-coefficient and linear, an analytic solution can be computed. Analytically solvable ODEs can also contain dependencies on other analytically solvable ODEs, but an otherwise analytically tractable ODE cannot depend on an ODE that can only be solved numerically. In the latter case, no analytic solution will be computed.
 
-For example, consider an integrate-and-fire neuron with two alpha-shaped kernels (``I_shape_in`` and ``I_shape_gap``), and one nonlinear kernel (``I_shape_ex``). Each of these kernels can be expressed as a system of ODEs containing two variables. ``I_shape_in`` is specified as a second-order equation, whereas ``I_shape_gap`` is explicitly given as a system of two coupled first-order equations, i.e. as two separate ``dynamics`` entries with names ``I_shape_gap1`` and ``I_shape_gap2``. Both formulations are mathematically equivalent, and ODE-toolbox treats them the same following input processing. The membrane potential ``V_rel`` is expressed relative to zero, making it a homogeneous equation and one that could be analytically solved, if it were not for its dedependence on the quantity ``I_shape_ex`` which itself requires a numeric solver due to its nonlinear dynamics.
+For example, consider an integrate-and-fire neuron with two alpha-shaped kernels (``I_shape_in`` and ``I_shape_gap``), and one nonlinear kernel (``I_shape_ex``). Each of these kernels can be expressed as a system of ODEs containing two variables. ``I_shape_in`` is specified as a second-order equation, whereas ``I_shape_gap`` is explicitly given as a system of two coupled first-order equations, i.e. as two separate ``dynamics`` entries with names ``I_shape_gap1`` and ``I_shape_gap2``. Both formulations are mathematically equivalent, and ODE-toolbox treats them the same following input processing. The membrane potential ``V_rel`` is expressed relative to zero, making it a homogeneous equation and one that could be analytically solved, if it were not for its dependence on the quantity ``I_shape_ex`` which itself requires a numeric solver due to its nonlinear dynamics.
 
 During processing, a dependency graph is generated, where each node corresponds to one dynamical variable, and an arrow from node *a* to *b* indicates that *a* depends on the value of *b*. Boxes enclosing nodes mark input shapes that were specified as either a direct function of time or a higher-order differential equation, and were expanded to a system of first-order ODEs.
 
@@ -489,21 +489,21 @@ we have :math:`A^\mathrm{(an)} = 0` and :math:`\mathbf{b}^\mathrm{(an)} = 1.618`
 
 we have :math:`A^\mathrm{(an)} = -1` and :math:`\mathbf{b}^\mathrm{(an)} = 1.618`, so that :math:`P = \exp(-\Delta t)` and :math:`Q = 1 - \exp(-\Delta t)`.
 
-If :math:`\mathbf{b}^\mathrm{(an)} = 0`, the propgators are computed directly as :math:`P = \exp(A^\mathrm{(an)} \Delta t)` and :math:`Q = 0`. Otherwise, the integral can be evaluated as :math:`Q = (A^\mathrm{(an)})^{-1}(P - I)`. However, :math:`A^\mathrm{(an)}` is in general not invertible (as in the example :eq:`eq-example-constant`). ODE-toolbox therefore never explicitly inverts :math:`A^\mathrm{(an)}`, but computes :math:`P` and :math:`Q` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_:
+If :math:`\mathbf{b}^\mathrm{(an)} = 0`, the propagators are computed directly as :math:`P = \exp(A^\mathrm{(an)} \Delta t)` and :math:`Q = 0`. Otherwise, the integral can be evaluated as :math:`Q = (A^\mathrm{(an)})^{-1}(P - I)`. However, :math:`A^\mathrm{(an)}` is in general not invertible (as in the example :eq:`eq-example-constant`). ODE-toolbox therefore never explicitly inverts :math:`A^\mathrm{(an)}`, but computes :math:`P` and :math:`Q` together, by exponentiating an augmented matrix using the "Van Loan method" [4]_ [5]_:
 
 .. math::
-   :label: eq-van-loan-b
+   :label: eq-van-loan-b-vector
 
    \exp\left(\left[\begin{matrix}A^\mathrm{(an)} & \mathbf{b}^\mathrm{(an)}\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & Q\mathbf{b}^\mathrm{(an)}\\ 0 & 1\end{matrix}\right]
 
-This directly yields the product :math:`Q\mathbf{b}^\mathrm{(an)}`. However, :math:`\mathbf{b}^\mathrm{(an)}` can contain quantities that change during simulation, such as an external input current, which would required the propagators to be recomputed at every timestep. To keep :math:`\mathbf{b}^\mathrm{(an)}` out of the propagators, we instead use a matrix :math:`B` in place of the vector :math:`\mathbf{b}^\mathrm{(an)}`. For any matrix :math:`B` with as many rows as :math:`A^\mathrm{(an)}`, the following holds (analogous to :eq:`eq-van-loan-b` [4]_):
+This directly yields the product :math:`Q\mathbf{b}^\mathrm{(an)}`. However, :math:`\mathbf{b}^\mathrm{(an)}` can contain quantities that change during simulation, such as an external input current, which would require the propagators to be recomputed at every timestep. To keep :math:`\mathbf{b}^\mathrm{(an)}` out of the propagators, we instead use a matrix :math:`B` in place of the vector :math:`\mathbf{b}^\mathrm{(an)}`. For any matrix :math:`B` with as many rows as :math:`A^\mathrm{(an)}`, the following holds (analogous to :eq:`eq-van-loan-b-vector` [4]_):
 
 .. math::
-   :label: eq-van-loan-B
+   :label: eq-van-loan-B-matrix
 
    \exp\left(\left[\begin{matrix}A^\mathrm{(an)} & B\\ 0 & 0\end{matrix}\right] \Delta t\right) = \left[\begin{matrix}P & QB\\ 0 & I\end{matrix}\right]
 
-The matrix :math:`B` that contains a unit vector :math:`\mathbf{e}_j` for each :math:`j` for which :math:`b^\mathrm{(an)}_j \neq 0`, which yields the corresponding columns of :math:`Q`. For example, for the system :math:`\mathbf{x}^\mathrm{(an)} = (V_\mathrm{m}, w, \theta)` with
+The matrix :math:`B` contains a unit vector :math:`\mathbf{e}_j` for each :math:`j` for which :math:`b^\mathrm{(an)}_j \neq 0`, which yields the corresponding columns of :math:`Q`. For example, for the system :math:`\mathbf{x}^\mathrm{(an)} = (V_\mathrm{m}, w, \theta)` with
 
 .. math::
 
@@ -533,12 +533,37 @@ To speed up processing, the system matrix :math:`A^\mathrm{(an)}` is rewritten, 
 
 the propagators can be computed for each block separately: each block :math:`A_l` is augmented with its own part of :math:`\mathbf{b}^\mathrm{(an)}` (or of :math:`B`), and exponentiated as described above. (Augmenting the full matrix :math:`A^\mathrm{(an)}` before decomposing it would couple all blocks that have a nonzero inhomogeneous term, and prevent the decomposition.) The sizes :math:`N` and :math:`m` in the points above therefore refer to a single block.
 
+
 Singularity detection
 ~~~~~~~~~~~~~~~~~~~~~
 
-In some cases, entries of :math:`P` and :math:`Q` may contain fractions that have a factor of the form :python:`param1 - param2` in their denominator. If at a later stage, the numerical value of :python:`param1` is chosen equal to that of :python:`param2`, a numerical singularity (division by zero) occurs. To avoid this issue, it is necessary to eliminate either :python:`param1` or :python:`param2` in the input, before the propagator matrix is generated. ODE-toolbox will detect conditions (in this example, :python:`param1 = param2`) under which these singularities can occur. In case a potential division by zero is detected, separate, conditional solvers are generated, so that a valid solver can be selected (for the given choice of parameter values) during numerical integration. Internally, conditions are generated based on `sympy.calculus.singularities.singularities <https://docs.sympy.org/latest/modules/calculus/index.html#sympy.calculus.singularities.singularities>`_.
+In some cases, entries of :math:`P` and :math:`Q\mathbf{b}^\mathrm{(an)}` may contain fractions that have a factor of the form :python:`param1 - param2` in their denominator. If at a later stage, the numerical value of :python:`param1` is chosen equal to that of :python:`param2`, a numerical singularity (division by zero) occurs. To avoid this issue, it is necessary to eliminate either :python:`param1` or :python:`param2` in the input, before the propagator matrix is generated.
 
-With the default choice of :math:`B` (one unit vector per nonzero :math:`b^\mathrm{(an)}_j`), singularity detection checks each :math:`Q_{ij}` separately, as these are returned as separate propagators and evaluated separately at runtime. This can yield more conditions than with ``allow_time_dependent_propagators`` set to True (:math:`B = \mathbf{b}^\mathrm{(an)}`), where only the product :math:`Q\mathbf{b}^\mathrm{(an)}` is checked. This can occur when a singularity of :math:`Q_{ij}` is cancelled symbolically by a factor in :math:`b^\mathrm{(an)}_j`. These conditions are needed: as :math:`Q_{ij}` is evaluated on its own, it would evaluate to NaN (and so would the product with :math:`b^\mathrm{(an)}_j`). For instance, for :math:`z' = -p (a + b) z / \tau + p (a - b/2) / \tau`, :math:`Q_{zz} = \tau (1 - e^{-p (a + b) \Delta t / \tau}) / (p (a + b))` is singular for :math:`p = 0` as well as for :math:`a = -b`, while in :math:`Q\mathbf{b}^\mathrm{(an)}` the factor :math:`p` cancels.
+Detecting singularties and computing appropriate mitigations can take a considerable amount of time for ODE-toolbox to compute. In order to, in appropriate circumstances, disable singularity detection, the precise behaviour can be controlled by the options ``disable_singularity_detection`` and ``disable_singularity_mitigation``.  If the former is set to True, singularity detection is disabled, and no warnings are issued about potential singularities; the propagators are returned as-is, and may contain singularities. When mitigations are disabled, but detection is enabled, warnings are issued for each singularity that is detected, but the propagators are returned as-is. If both are enabled, no warnings are issued; instead, it reports "info" messages about the existence of these conditions, and a set of conditional solvers is then generated, one for each condition under which the propagators would otherwise be singular. For more information on the output format for conditional solvers, see :ref:`Conditional analytic solvers`.
+
+Three steps are involved in singularity mitigations:
+
+1. Find the parameter sets on which :math:`P` or :math:`Q\mathbf{b}^\mathrm{(an)}` is undefined.
+2. For each consistent combination of those sets, derive the propagator again with the corresponding equalities substituted into :math:`A` and :math:`\mathbf{b}^\mathrm{(an)}` beforehand.
+3. Output a piecewise solver whose branch is chosen at runtime based on the parameter values.
+
+First, candidates are found. For every nonzero entry :math:`e` of :math:`P` and of :math:`Q\mathbf{b}^\mathrm{(an)}`, and for every free parameters :math:`s` in :math:`e`, the method computes the singular set (over the real numbers) of :math:`e` with respect to :math:`s` using ``sympy.calculus.singularities``. Each singular value :math:`v` gives a candidate condition :math:`s = v`, where :math:`v` may contain other parameters. A denominator with several roots gives several conditions.
+
+As the number of analytic solvers to compute is exponential in the number of conditions :math:`K`, every condition that can be removed before enumeration halves the number of solvers that need to be computed. Therefore, before the conditional propagators are computed, candidates are filtered. A condition :math:`s = v` is inadmissible if substituting it into :math:`A` and :math:`\mathbf{b}^\mathrm{(an)}` produces :math:`\mathrm{NaN}` or :math:`\pm\infty`. Such parameter values lie outside the model's domain (for example, :math:`\tau_\mathrm{m}=0` in the AMAT model). Duplicate conditions are removed; :math:`a = b` and :math:`b = a` count as the same condition, and :math:`-a = -b` is simplified to :math:`a = b`. Furthermore, conditions :math:`c_1` and :math:`c_2` are considered equivalent if each one's residual simplifies to :math:`0` after substituting the other, for example :math:`g = 1/\tau` and :math:`\tau = 1/g`. Both substitutions are performed, and the condition with the fewest operations is kept.
+
+Having found the (remaining) conditions :math:`c_1, \ldots, c_K` under which singularities can occur, a branch is created for each combination of conditions holding or not holding. Each combination of truth values :math:`v = (v_1, \ldots, v_K) \in \{\mathrm{T},\mathrm{F}\}^K` (that is, each row of the truth table of :math:`c_1, \ldots, c_K`) defines the conjunction
+
+.. math::
+
+   \Phi_v = \bigwedge_{k=1}^{K} \begin{cases} c_k & \text{if } v_k = \mathrm{T}, \\ \neg c_k & \text{if } v_k = \mathrm{F}. \end{cases}
+
+A distinct solver is computed for each individual :math:`\Phi_v`. There are :math:`2^K` such combinations. The combination :math:`v = (\mathrm{F}, \ldots, \mathrm{F})`, that is, :math:`\neg c_1 \wedge \ldots \wedge \neg c_K`, is the default branch, which uses the generic :math:`P` and :math:`Q\mathbf{b}^\mathrm{(an)}`.
+
+Each condition is evaluated numerically at runtime. Note that the branches are mutually exclusive; at runtime exactly one branch applies. Equality of parameter values in conditions needs to be checked in a numerically appropriate way: conditions returned are formulated as exact, but should in practice be compared down to some tolerance value due to finite resolution effects of floating point (or other) number representations on digital hardware.
+
+Detection analyses one symbol at a time and relies on ``sympy.singularities()``, which is mainly aimed at rational functions. If SymPy returns the conditions in a form whose elements cannot be listed explicitly (which can occur when the equation cannot be solved in closed form), a warning is issued. Thus, the final conditional solver can still miss certain conditions and divide by zero. Additionally, some overlapping branches may not be merged, for example :math:`c = \tau^2`, :math:`\tau = \sqrt{c}` and :math:`\tau = -\sqrt{c}` (note that these are not equivalent on :math:`\mathbb{R}`), so some returned solvers can be redundant.
+
+With the default choice of :math:`B` (:eq:`eq-van-loan-b-matrix`), singularity detection checks each :math:`Q_{ij}` separately, as these are returned as separate propagators and evaluated separately at runtime. This can yield more conditions than with ``allow_time_dependent_propagators`` set to True (and :eq:`eq-van-loan-b-vector` is used), where only the product :math:`Q\mathbf{b}^\mathrm{(an)}` is checked. This can occur when a singularity of :math:`Q_{ij}` is cancelled symbolically by a factor in :math:`b^\mathrm{(an)}_j`. These conditions are needed: as :math:`Q_{ij}` is evaluated on its own, it would evaluate to NaN (and so would the product with :math:`b^\mathrm{(an)}_j`). For instance, for :math:`z' = -p_1 (p_2 + p_3) z / \tau + p_1 (p_2 - p_3/2) / \tau`, :math:`Q_{zz} = \tau (1 - e^{-p_1 (p_2 + p_3) \Delta t / \tau}) / (p_1 (p_2 + p_3))` is singular for :math:`p_1 = 0` as well as for :math:`p_2 = -p_3`, while in :math:`Q\mathbf{b}^\mathrm{(an)}` the factor :math:`p_1` cancels, so that only :math:`p_2 = -p_3` remains as a condition.
 
 
 Computing the update expressions
@@ -688,7 +713,7 @@ CSE is applied separately to the propagators and the update expressions of each 
 
    C(e)\,(n - 1) - 1 \geq \mathtt{MIN\_TEMPORARY\_NET\_BENEFIT}
 
-where ``MIN_TEMPORARY_NET_BENEFIT`` is the minimum net benefit required for a temporary to be accepted (with a default value of 3; higher means fewer temporaries are generated). Rejected candidates are substituted back (inlined) into the expressions that refer to them. For example, :math:`\exp(-h/\tau)` occurring three times has a net benefit of :math:`25 \cdot 2 - 1 = 49` and is kept, whereas a product :math:`xy` occurring twice has a net benefit of :math:`2 \cdot 1 - 1 = 3` and is inlined.
+where ``MIN_TEMPORARY_NET_BENEFIT`` is the minimum net benefit required for a temporary to be accepted (with a default value of 3; higher means fewer temporaries are generated). Rejected candidates are substituted back (inlined) into the expressions that refer to them. For example, :math:`\exp(-h/\tau)` occurring three times has a net benefit of :math:`25 \cdot 2 - 1 = 49` and is kept, whereas a product :math:`xy` occurring twice has a net benefit of :math:`2 \cdot 1 - 1 = 1` and is inlined.
 
 Finally, the result of CSE for the group as a whole is only accepted if it reduces the total cost:
 
@@ -747,19 +772,29 @@ ODE-toolbox will return a list of solvers. **Each solver has the following keys:
 - :python:`"parameters"`\ : only present when parameters were supplied in the input. The input parameters are copied into the output for convenience.
 - :python:`"cse"`\ : only present if cse is not disabled. Dictionary mapping temporary variables (in string form) to the repeated SymPy expression. Here these temporary variables will be found in `update_expressions` and `propagators`.
 
-**Numeric solvers have the following extra entries:**
+
+Numeric solvers
+~~~~~~~~~~~~~~~
+
+In addition to the keys common to all solvers, numeric solvers have the following entries:
 
 - :python:`"update_expressions"`\ : a dictionary that maps each variable symbol (in string form) to a SymPy expression that is its Jacobian, that is, for a symbol :math:`x`, the expression is equal to :math:`\frac{\delta x}{\delta t}`.
 
-**Analytic solvers have the following extra entries:**
 
-In case of a solver without conditions:
+Analytic solvers
+~~~~~~~~~~~~~~~~
+
+In addition to the keys common to all solvers, analytic solvers without conditions have the following entries:
 
 - :python:`"update_expressions"`\ : a dictionary that maps each variable symbol (in string form) to a SymPy propagator expression. The interpretation of an entry :python:`"g" : "g * __P__g__g + h * __P__g__h"` is that, at each integration timestep, when the state of the system needs to be updated from the current time :math:`t` to the next step :math:`t + \Delta t`, we assign the new value :python:`"g * __P__g__g + h * __P__g__h"` to the variable :python:`g`. Note that the expression is always evaluated at the old time :math:`t`; this means that when more than one state variable needs to be updated, all of the expressions have to be calculated before updating any of the variables.
 - :python:`propagators`\ : a dictionary that maps each propagator matrix entry to its defining expression; for example :python:`"__P__g__h" : "__h*exp(-__h/tau)"`. All terms that depend on the timestep are contained in the propagators, so that they only need to be recomputed when the timestep or a parameter changes, and not in each timestep. Inhomogeneous (constant) terms in the equations (see :ref:`Computing the update expressions`) are handled as follows:
 
   - By default (if the ``allow_time_dependent_propagators`` option is :python:`False`), if the update of a variable :python:`g` includes a contribution from the inhomogeneous term :math:`b^\mathrm{(an)}_h` of the equation for a variable :python:`h` (this can be :python:`g` itself, or another variable that :python:`g` depends on), there is an additional entry :python:`"__P__g__1__h"` (the entry :math:`Q_{gh}`), which appears in the update expression multiplied by :math:`b^\mathrm{(an)}_h`. For example, for :math:`g' = -g/\tau + I_\mathrm{e}`, the update expression is :python:`"g" : "g * __P__g__g + __P__g__1__g * I_e"`. The inhomogeneous terms are not part of the propagators, because they can contain quantities that change in time (such as the input current :math:`I_\mathrm{e}` in the example), which then have to be evaluated in each timestep.
   - If ``allow_time_dependent_propagators`` is :python:`True`, for each variable :python:`g` whose update includes an inhomogeneous term (the entry of :math:`Q\mathbf{b}^\mathrm{(an)}` for that variable), there is an additional entry :python:`"__P__g__1"`, which is added to the update expression without a multiplying state variable, for example :python:`"g" : "g * __P__g__g + __P__g__1"`. The propagator :python:`"__P__g__1"` then depends on everything that the inhomogeneous terms depend on (in the example: :math:`I_\mathrm{e}`), so it has to be recomputed whenever one of these changes.
+
+
+Conditional analytic solvers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 In some cases, parameter choices of the input can lead to numerical singularities (divisions by zero; see the section :ref:`Computing the propagator matrix` for more details). In this case, certain propagators and update expressions are only valid under certain conditions. These conditions, and the propagators and update expressions for each condition, are returned as follows:
 
@@ -814,6 +849,23 @@ or to switch simplification off altogether, using :python:`simplify_expression="
 After ``simplify_expression`` has been applied, integer-valued floating-point numbers in the result are converted to integers (see the ``max_float_to_int_bits`` option).
 
 For very large expressions, even a fast simplification can take a long time, while it is most often found that the resulting system of equations has no analytical solution anyway. Therefore, ``simplify_expression`` is not applied to expressions whose string representation is longer than ``expression_simplification_threshold`` characters (by default, 2500); instead, a warning is logged.
+
+As a final step, after ``simplify_expression`` has been applied, :python:`sympy.collect()` runs. This function works as follows to group terms: it walks through the variables one at a time. For each variable, it takes every remaining term that contains it and replaces those $k$ terms with $\texttt{var}\cdot(\ldots)$. Once a variable has been grouped, no later term can use it. This default order can lead to suboptimal results. Instead, we use the most frequent variable name first. This name likely occurs in the largest proportion of the terms, giving it the biggest saving for one grouping. Grouping it first also stops a rarer variable from taking its terms early. For example, for the AMAT neuron model:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Order
+     - Result
+     - Score
+   * - alphabetical (:math:`C_m, E_L, I, \tau_m`)
+     - :math:`E_L/\tau_m - V_m/\tau_m + I/C_m`
+     - 18
+   * - byfreq (:math:`\tau_m` first)
+     - :math:`(E_L - V_m)/\tau_m + I/C_m`
+     - 13
+
+Alphabetically, $C_\mathrm{m}$ comes first and only finds one term, so nothing is saved. Then $E_\mathrm{L}$ takes the $E_\mathrm{L}/\tau_\mathrm{m}$ term on its own, so by the time $\tau_\mathrm{m}$ comes up, there is only one term left containing it. $\tau_\mathrm{m}$ appears twice, so "byfreq" collects it first and catches both.
 
 
 Examples

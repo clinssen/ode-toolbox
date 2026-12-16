@@ -147,3 +147,7 @@ figure {
 .toctree-expand {
     display: none !important;
 }
+
+.eqno {
+    float: right !important;
+}
