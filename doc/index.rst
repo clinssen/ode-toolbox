@@ -764,13 +764,13 @@ The analysis output is returned in the form of a Python dictionary, or an equiva
 
 During analysis, ODE-toolbox rewrites the differential notation from single quotation marks into characters that are typically compatible with variable names; by default every quotation mark is rewritten into the string specified as the global parameter :python:`differential_order_symbol` (by default, :python:`"__d"`).
 
-ODE-toolbox will return a list of solvers. **Each solver has the following keys:**
+ODE-toolbox will return a list of solvers. Each solver has the following keys:
 
 - :python:`"solver"`\ : a string containing the solver recommendation. Starts with either :python:`"analytical"` or :python:`"numeric"`\ .
 - :python:`"state_variables"`\ : an unordered list containing all variable symbols.
 - :python:`"initial_values"`\ : a dictionary that maps each variable symbol (in string form) to a SymPy expression. For example :python:`"g" : "e / tau"`.
 - :python:`"parameters"`\ : only present when parameters were supplied in the input. The input parameters are copied into the output for convenience.
-- :python:`"cse"`\ : only present if cse is not disabled. Dictionary mapping temporary variables (in string form) to the repeated SymPy expression. Here these temporary variables will be found in `update_expressions` and `propagators`.
+- :python:`"cse"`\ : only present if cse is not disabled. Dictionary mapping temporary variables (in string form) to the repeated SymPy expression. References to these temporary variables will be found in ``update_expressions`` and ``propagators``.
 
 
 Numeric solvers
@@ -787,7 +787,7 @@ Analytic solvers
 In addition to the keys common to all solvers, analytic solvers without conditions have the following entries:
 
 - :python:`"update_expressions"`\ : a dictionary that maps each variable symbol (in string form) to a SymPy propagator expression. The interpretation of an entry :python:`"g" : "g * __P__g__g + h * __P__g__h"` is that, at each integration timestep, when the state of the system needs to be updated from the current time :math:`t` to the next step :math:`t + \Delta t`, we assign the new value :python:`"g * __P__g__g + h * __P__g__h"` to the variable :python:`g`. Note that the expression is always evaluated at the old time :math:`t`; this means that when more than one state variable needs to be updated, all of the expressions have to be calculated before updating any of the variables.
-- :python:`propagators`\ : a dictionary that maps each propagator matrix entry to its defining expression; for example :python:`"__P__g__h" : "__h*exp(-__h/tau)"`. All terms that depend on the timestep are contained in the propagators, so that they only need to be recomputed when the timestep or a parameter changes, and not in each timestep. Inhomogeneous (constant) terms in the equations (see :ref:`Computing the update expressions`) are handled as follows:
+- :python:`"propagators"`\ : a dictionary that maps each propagator matrix entry to its defining expression; for example :python:`"__P__g__h" : "__h*exp(-__h/tau)"`. All terms that depend on the timestep are contained in the propagators, so that they only need to be recomputed when the timestep or a parameter changes, and not in each timestep. Inhomogeneous (constant) terms in the equations (see :ref:`Computing the update expressions`) are handled as follows:
 
   - By default (if the ``allow_time_dependent_propagators`` option is :python:`False`), if the update of a variable :python:`g` includes a contribution from the inhomogeneous term :math:`b^\mathrm{(an)}_h` of the equation for a variable :python:`h` (this can be :python:`g` itself, or another variable that :python:`g` depends on), there is an additional entry :python:`"__P__g__1__h"` (the entry :math:`Q_{gh}`), which appears in the update expression multiplied by :math:`b^\mathrm{(an)}_h`. For example, for :math:`g' = -g/\tau + I_\mathrm{e}`, the update expression is :python:`"g" : "g * __P__g__g + __P__g__1__g * I_e"`. The inhomogeneous terms are not part of the propagators, because they can contain quantities that change in time (such as the input current :math:`I_\mathrm{e}` in the example), which then have to be evaluated in each timestep.
   - If ``allow_time_dependent_propagators`` is :python:`True`, for each variable :python:`g` whose update includes an inhomogeneous term (the entry of :math:`Q\mathbf{b}^\mathrm{(an)}` for that variable), there is an additional entry :python:`"__P__g__1"`, which is added to the update expression without a multiplying state variable, for example :python:`"g" : "g * __P__g__g + __P__g__1"`. The propagator :python:`"__P__g__1"` then depends on everything that the inhomogeneous terms depend on (in the example: :math:`I_\mathrm{e}`), so it has to be recomputed whenever one of these changes.
@@ -865,7 +865,7 @@ As a final step, after ``simplify_expression`` has been applied, :python:`sympy.
      - :math:`(E_L - V_m)/\tau_m + I/C_m`
      - 13
 
-Alphabetically, $C_\mathrm{m}$ comes first and only finds one term, so nothing is saved. Then $E_\mathrm{L}$ takes the $E_\mathrm{L}/\tau_\mathrm{m}$ term on its own, so by the time $\tau_\mathrm{m}$ comes up, there is only one term left containing it. $\tau_\mathrm{m}$ appears twice, so "byfreq" collects it first and catches both.
+Alphabetically, :math:`C_\mathrm{m}` comes first and only finds one term, so nothing is saved. Then :math:`E_\mathrm{L}` takes the :math:`E_\mathrm{L}/\tau_\mathrm{m}` term on its own, so by the time :math:`\tau_\mathrm{m}` comes up, there is only one term left containing it. :math:`\tau_\mathrm{m}` appears twice, so "byfreq" collects it first and catches both.
 
 
 Examples
