@@ -310,7 +310,7 @@ class TestAMATSolver:
         parameters = _amat_parameters()
         indict = _amat_indict(parameters, I_stim_is_parameter=False)
 
-        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, disable_singularity_detection=True, allow_time_dependent_propagators=allow_time_dependent_propagators)
+        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, disable_singularity_detection=True, disable_cse=True, allow_time_dependent_propagators=allow_time_dependent_propagators)
         assert len(solver_dict) == 1
         solver_dict = solver_dict[0]
         assert solver_dict["solver"] == "analytical"
