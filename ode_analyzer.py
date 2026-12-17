@@ -52,7 +52,7 @@ if __name__ == "__main__":
     argparser.add_argument("--expression-simplification-threshold", action="store", type=int, default=None, help="Do not simplify expressions whose string representation is longer than this number of characters. Default: 2500")
     argparser.add_argument("--output-timestep-symbol", action="store", default=None, help="Name of the variable that contains the numerical value of the timestep during simulation. Default: \"__h\"")
     argparser.add_argument("--differential-order-symbol", action="store", default=None, help="String appended n times to output variable names to indicate differential order n. Default: \"__d\"")
-    argparser.add_argument("--propagators-prefix", action="store", default=None, help="Prefix of the names of generated propagator terms. Default: \"__P\"")
+    argparser.add_argument("--generated-symbols-prefix", action="store", default=None, help="Prefix of the names of generated symbols (propagators and CSE temporaries). Default: \"__\"")
     argparser.add_argument("--forbidden-names", action="store", nargs="*", default=None, help="Emit an error if a variable or parameter by one of these names occurs in the input. Default: oo zoo nan NaN __h")
     argparser.add_argument("--max-float-to-int-bits", action="store", type=int, default=None, help="Integer-valued floating-point numbers in expressions are converted to integers only if their magnitude is strictly less than 2^N, where N is the value of this parameter. Default: 23")
     argparser.add_argument("--allow-time-dependent-propagators", action="store_true", default=None, help="If provided, include the inhomogeneous (constant) terms of the equations in the propagators of analytic solvers. This yields fewer propagators and simpler update expressions, but the propagators then also have to be recomputed whenever a quantity in an inhomogeneous term (such as an external input) changes.")
@@ -90,7 +90,7 @@ if __name__ == "__main__":
                                      expression_simplification_threshold=parsed_args.expression_simplification_threshold,
                                      output_timestep_symbol=parsed_args.output_timestep_symbol,
                                      differential_order_symbol=parsed_args.differential_order_symbol,
-                                     propagators_prefix=parsed_args.propagators_prefix,
+                                     generated_symbols_prefix=parsed_args.generated_symbols_prefix,
                                      forbidden_names=parsed_args.forbidden_names,
                                      max_float_to_int_bits=parsed_args.max_float_to_int_bits,
                                      allow_time_dependent_propagators=parsed_args.allow_time_dependent_propagators)

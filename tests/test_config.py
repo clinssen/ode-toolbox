@@ -28,6 +28,12 @@ import odetoolbox.system_of_shapes
 from odetoolbox.config import Config
 from odetoolbox.shapes import MalformedInputException
 
+try:
+    import pygsl.odeiv as odeiv
+    PYGSL_AVAILABLE = True
+except ImportError:
+    PYGSL_AVAILABLE = False
+
 
 def _analytic_indict(options=None):
     indict = {"dynamics": [{"expression": "x' = -x / tau",
@@ -56,8 +62,18 @@ class TestConfig:
         Config.reset()
 
     def test_api_option_as_parameter(self):
-        solver_dict = odetoolbox.analysis(_analytic_indict(), disable_stiffness_check=True, propagators_prefix="__Q")
-        assert all(key.startswith("__Q__") for key in solver_dict[0]["propagators"].keys())
+        solver_dict = odetoolbox.analysis(_analytic_indict(), disable_stiffness_check=True, generated_symbols_prefix="__Q")
+        assert all(key.startswith("__QP__") for key in solver_dict[0]["propagators"].keys())
+
+    def test_generated_symbols_prefix_cse(self):
+        r"""Test that ``generated_symbols_prefix`` is applied to both propagators and CSE temporaries."""
+        indict = {"dynamics": [{"expression": "x' = -x / tau", "initial_value": "1"},
+                               {"expression": "y' = -y / tau", "initial_value": "1"}],
+                  "parameters": {"tau": "10."}}
+        solver_dict = odetoolbox.analysis(indict, disable_stiffness_check=True, generated_symbols_prefix="__Q")
+        assert all(key.startswith("__QP__") for key in solver_dict[0]["propagators"].keys())
+        assert solver_dict[0]["cse"]["propagators"]
+        assert all(key.startswith("__Qcse_") for key in solver_dict[0]["cse"]["propagators"].keys())
 
     @pytest.mark.parametrize("key", Config.API_OPTIONS)
     def test_api_option_in_input(self, key):
@@ -84,6 +100,7 @@ class TestConfig:
 
         assert calls
 
+    @pytest.mark.skipif(not PYGSL_AVAILABLE, reason="Cannot run stiffness test if GSL is not installed.")
     @pytest.mark.parametrize("random_seed", [42, "42"])
     def test_random_seed(self, monkeypatch, random_seed):
         r"""Test that ``random_seed`` is accepted in the input and passed on to the stiffness tester."""
@@ -96,7 +113,7 @@ class TestConfig:
             def check_stiffness(self):
                 return None
 
-        monkeypatch.setattr(odetoolbox.stiffness, "StiffnessTester", MockStiffnessTester)
+        monkeypatch.setattr(odetoolbox, "StiffnessTester", MockStiffnessTester)
 
         odetoolbox.analysis(_numeric_indict(options={"random_seed": random_seed}))
         assert kwargs_log[0]["random_seed"] == 42
@@ -104,6 +121,7 @@ class TestConfig:
         with pytest.raises(MalformedInputException):
             odetoolbox.analysis(_numeric_indict(options={"random_seed": -1}))
 
+    @pytest.mark.skipif(not PYGSL_AVAILABLE, reason="Cannot run stiffness test if GSL is not installed.")
     @pytest.mark.parametrize("options", [None, {}, {"sim_time": "0.5"}])
     def test_stiffness_tester_options(self, monkeypatch, options):
         r"""Test that the stiffness tester uses the values of the global options, also when the input does not contain an ``options`` dictionary."""
@@ -117,7 +135,7 @@ class TestConfig:
             def check_stiffness(self):
                 return None
 
-        monkeypatch.setattr(odetoolbox.stiffness, "StiffnessTester", MockStiffnessTester)
+        monkeypatch.setattr(odetoolbox, "StiffnessTester", MockStiffnessTester)
 
         odetoolbox.analysis(_numeric_indict(options=options))
         expected_sim_time = 0.5 if options else Config._default_config["sim_time"]

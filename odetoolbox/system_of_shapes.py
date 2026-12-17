@@ -557,21 +557,21 @@ class SystemOfShapes:
             update_expr_terms = []
             for col in range(P.shape[1]):
                 if not _is_zero(P[row, col]):
-                    sym_str = Config().propagators_prefix + "__{}__{}".format(str(self.x_[row]), str(self.x_[col]))
+                    sym_str = Config().generated_symbols_prefix + "P__{}__{}".format(str(self.x_[row]), str(self.x_[col]))
                     P_expr[sym_str] = P[row, col]
                     update_expr_terms.append(sym_str + " * " + str(self.x_[col]))
 
             if Config().allow_time_dependent_propagators:
                 if not _is_zero(Q[row]):
                     # inhomogeneous update term
-                    sym_str = Config().propagators_prefix + "__{}__1".format(str(self.x_[row]))
+                    sym_str = Config().generated_symbols_prefix + "P__{}__1".format(str(self.x_[row]))
                     P_expr[sym_str] = Q[row]
                     update_expr_terms.append(sym_str)
             else:
                 for col in range(Q.shape[1]):
                     if not _is_zero(Q[row, col]) and not _is_zero(self.b_[col]):
                         # the contribution of the inhomogeneous term of ``self.x_[col]`` to the update of ``self.x_[row]``
-                        sym_str = Config().propagators_prefix + "__{}__1__{}".format(str(self.x_[row]), str(self.x_[col]))
+                        sym_str = Config().generated_symbols_prefix + "P__{}__1__{}".format(str(self.x_[row]), str(self.x_[col]))
                         assert sym_str not in P_expr.keys(), "Propagator name \"" + sym_str + "\" is not unique"
                         P_expr[sym_str] = Q[row, col]
                         update_expr_terms.append(sym_str + " * (" + str(self.b_[col]) + ")")

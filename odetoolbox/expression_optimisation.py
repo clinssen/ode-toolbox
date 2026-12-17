@@ -27,6 +27,8 @@ This module contains runtime common subexpression elimination (CSE) functionalit
 import logging
 import sympy
 
+from .config import Config
+
 # Relative cost of scalar double-precision operations, in units of one addition.
 #
 # Measured with ``extras/op_cost_benchmark.py`` (latency of a dependent chain, i.e. the time until the result is
@@ -67,7 +69,7 @@ MIN_TEMPORARY_NET_BENEFIT = 3.0
 
 def common_subexpression_elimination(
         expressions,
-        symbol_prefix="__ode_cse_tmp__"):
+        symbol_prefix="__cse_tmp__"):
     """
     custom wrapper to perform common subexpression elimination across mapping of a
     named sympy expression while preserving expression ordering.
@@ -534,13 +536,18 @@ def _apply_cse_to_expression_region(
     return result
 
 
-def apply_cse_to_solver(solver, symbol_prefix="__ode_cse_", preserved_symbols=()):
+def apply_cse_to_solver(solver, symbol_prefix=None, preserved_symbols=()):
     """
     Apply CSE to one ODE-toolbox solver dictionary. Singularity branches are treated as independent execution regions that has no variable relationships to eachother.
     Both solvers are passed to _apply_cse_to_expression_region
 
     ``preserved_symbols`` only applies to numeric solvers; analytic solvers do not preserve expressions.
+
+    If ``symbol_prefix`` is None, it defaults to ``<generated_symbols_prefix>cse_``.
     """
+
+    if symbol_prefix is None:
+        symbol_prefix = Config().generated_symbols_prefix + "cse_"
 
     result = dict(solver)
     solver_name = solver.get("solver", "unknown")
@@ -599,9 +606,9 @@ def _apply_cse_to_solver_blocks(solver_blocks, preserved_symbols=()):
             solver.get("solver", "unknown"))
 
         if multiple_blocks:
-            symbol_prefix = f"__ode_cse_solver_{block_index}_"
+            symbol_prefix = Config().generated_symbols_prefix + f"cse_solver_{block_index}_"
         else:
-            symbol_prefix = f"__ode_cse_"
+            symbol_prefix = Config().generated_symbols_prefix + "cse_"
 
         result.append(apply_cse_to_solver(solver, symbol_prefix=symbol_prefix, preserved_symbols=preserved_symbols))
 
